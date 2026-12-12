@@ -34,3 +34,7 @@ build/
 
 ### Local H2 database ###
 data/
+
+### Frontend ###
+frontend/node_modules/
+frontend/dist/

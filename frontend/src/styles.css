@@ -1,0 +1,109 @@
+:root {
+  font-family: "Segoe UI", system-ui, sans-serif;
+  color: #192b3c;
+  background: #fff;
+  font-size: 16px;
+  line-height: 1.5;
+  --navy: #142b43;
+  --teal: #075b54;
+  --teal-hover: #064940;
+  --muted: #4b5c6d;
+  --border: #dce2e8;
+  --focus: #2074ac;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; min-width: 0; }
+
+.site-header { background: var(--navy); color: #fff; }
+
+.header-content {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 64px;
+  margin: 0 auto;
+  padding: 8px 24px;
+  max-width: 1120px;
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: inherit;
+  font-size: 1.25rem;
+  font-weight: 750;
+  text-decoration: none;
+}
+
+main { padding: clamp(24px, 8vw, 88px) 16px 40px; }
+
+.account-card {
+  max-width: 448px;
+  margin: 0 auto;
+  padding: clamp(24px, 6vw, 40px);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+}
+
+h1 { font-size: 2rem; line-height: 1.2; margin: 0 0 24px; }
+p { margin: 0 0 16px; }
+.account-email { color: var(--muted); overflow-wrap: anywhere; }
+form { display: grid; gap: 16px; }
+label { display: grid; gap: 8px; font-weight: 600; }
+
+input, button, .button-link {
+  min-height: 48px;
+  border-radius: 8px;
+  padding: 8px 12px;
+  font: inherit;
+}
+
+input {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid #8292a2;
+  background: #fff;
+  color: inherit;
+  font-weight: 400;
+}
+
+button, .button-link {
+  border: 1px solid transparent;
+  background: var(--teal);
+  color: #fff;
+  cursor: pointer;
+  font-weight: 650;
+}
+
+button:hover:not(:disabled), .button-link:hover { background: var(--teal-hover); }
+button:disabled { opacity: .72; cursor: wait; }
+.button-link { display: inline-grid; align-items: center; padding-inline: 20px; text-decoration: none; }
+
+.sign-out { min-height: 44px; border-color: #b7c9d8; background: transparent; }
+.sign-out:hover:not(:disabled) { background: #25425e; }
+
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+.site-header :focus-visible { outline-color: #a9d9ff; }
+.hint { color: var(--muted); margin: -8px 0 0; }
+
+.form-error {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: #fff0ef;
+  color: #8f2723;
+}
+
+.logout-error { max-width: 448px; margin: 0 auto 16px; }
+.account-switch { margin: 16px 0 0; color: var(--muted); }
+.account-switch a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--teal);
+  font-weight: 650;
+  text-underline-offset: 3px;
+}
