@@ -1,14 +1,15 @@
 package com.mepekena.mepe_kena.payment;
 
-import org.springframework.stereotype.Component;
+public abstract class PaymentFactory {
+    private final PaymentType type;
 
-@Component
-public class PaymentFactory {
-    public PaymentMethod create(PaymentType type) {
-        return switch (type) {
-            case BKASH -> new BkashPayment();
-            case CARD -> new CardPayment();
-            case CASH_ON_DELIVERY -> new CashOnDeliveryPayment();
-        };
+    protected PaymentFactory(PaymentType type) {
+        this.type = type;
     }
+
+    public final PaymentType type() {
+        return type;
+    }
+
+    public abstract PaymentMethod createPaymentMethod();
 }

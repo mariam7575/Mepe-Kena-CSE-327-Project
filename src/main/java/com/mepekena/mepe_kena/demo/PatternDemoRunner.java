@@ -8,7 +8,7 @@ import java.util.Optional;
 
 import com.mepekena.mepe_kena.cart.CartItem;
 import com.mepekena.mepe_kena.cart.strategy.PurchaseStrategy;
-import com.mepekena.mepe_kena.payment.PaymentFactory;
+import com.mepekena.mepe_kena.payment.PaymentFactoryRegistry;
 import com.mepekena.mepe_kena.payment.PaymentMethod;
 import com.mepekena.mepe_kena.payment.PaymentResult;
 import com.mepekena.mepe_kena.payment.PaymentType;
@@ -24,20 +24,20 @@ public class PatternDemoRunner implements CommandLineRunner {
     private final List<StoreGateway> stores;
     private final Optional<PurchaseStrategy> smallestPacket;
     private final Optional<PurchaseStrategy> exactWeight;
-    private final PaymentFactory paymentFactory;
+    private final PaymentFactoryRegistry paymentFactories;
     private final PaymentType paymentType;
 
     public PatternDemoRunner(
             List<StoreGateway> stores,
             @Qualifier("smallestPacketStrategy") Optional<PurchaseStrategy> smallestPacket,
             @Qualifier("exactWeightStrategy") Optional<PurchaseStrategy> exactWeight,
-            PaymentFactory paymentFactory,
+            PaymentFactoryRegistry paymentFactories,
             @Value("${mepekena.demo.payment-type:BKASH}") PaymentType paymentType
     ) {
         this.stores = stores;
         this.smallestPacket = smallestPacket;
         this.exactWeight = exactWeight;
-        this.paymentFactory = paymentFactory;
+        this.paymentFactories = paymentFactories;
         this.paymentType = paymentType;
     }
 
@@ -71,7 +71,7 @@ public class PatternDemoRunner implements CommandLineRunner {
         }
 
         System.out.printf(Locale.ROOT, "Cart total: %.2f Tk%n", total);
-        PaymentMethod payment = paymentFactory.create(paymentType);
+        PaymentMethod payment = paymentFactories.forType(paymentType).createPaymentMethod();
         System.out.printf("[Factory]  %s -> %s created%n", paymentType, payment.getClass().getSimpleName());
         PaymentResult result = payment.pay(total);
         System.out.printf(Locale.ROOT, "[Factory]  %.2f Tk via %s, status %s, ref %s%n",
