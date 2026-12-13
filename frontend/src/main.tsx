@@ -1,9 +1,10 @@
 import { StrictMode, useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { createRoot } from "react-dom/client";
-import { BrowserRouter, Link, Navigate, Route, Routes, useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { BrowserRouter, Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { AccountRequestError, readSession, register, signIn, signOut } from "./accountApi";
 import type { SessionAccount } from "./accountApi";
+import { HomePage, RecipeDetailPage, RecipeListPage } from "./recipePages";
 import "./styles.css";
 
 function accountLink(path: "/login" | "/register", returnTo: string, registered = false) {
@@ -141,6 +142,8 @@ function App() {
   const [logoutError, setLogoutError] = useState("");
   const [signingOut, setSigningOut] = useState(false);
   const navigate = useNavigate();
+  const location = useLocation();
+  const loginLink = accountLink("/login", returnPath(location.pathname + location.search));
 
   useEffect(() => {
     const controller = new AbortController();
@@ -169,9 +172,14 @@ function App() {
       <header className="site-header">
         <div className="header-content">
           <Link className="brand" to="/">Mepe Kena</Link>
-          {account && <button className="sign-out" onClick={logOut} disabled={signingOut}>
-            {signingOut ? "Signing out…" : "Sign out"}
-          </button>}
+          <nav className="site-nav" aria-label="Main">
+            <NavLink to="/" end>Home</NavLink>
+            <NavLink to="/recipes">Recipes</NavLink>
+            {account === null && <NavLink to={loginLink}>Sign in</NavLink>}
+            {account && <button className="sign-out" onClick={logOut} disabled={signingOut}>
+              {signingOut ? "Signing out…" : "Sign out"}
+            </button>}
+          </nav>
         </div>
       </header>
       <main>
@@ -189,6 +197,9 @@ function App() {
           <Routes>
             <Route path="/login" element={<AccountForm key="login" mode="login" account={account} onSignIn={setAccount} />} />
             <Route path="/register" element={<AccountForm key="register" mode="register" account={account} onSignIn={setAccount} />} />
+            <Route path="/" element={<HomePage account={account} loginLink={loginLink} />} />
+            <Route path="/recipes" element={<RecipeListPage />} />
+            <Route path="/recipes/:slug" element={<RecipeDetailPage />} />
             <Route path="*" element={<AccountLanding account={account} />} />
           </Routes>
         )}
