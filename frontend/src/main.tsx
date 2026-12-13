@@ -1,9 +1,16 @@
-import { StrictMode, useEffect, useState } from "react";
-import type { FormEvent } from "react";
+import { StrictMode, useEffect, useRef, useState } from "react";
+import type { FormEvent, ReactNode } from "react";
 import { createRoot } from "react-dom/client";
-import { BrowserRouter, Link, Navigate, Route, Routes, useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import { AccountRequestError, readSession, register, signIn, signOut } from "./accountApi";
+import { BrowserRouter, Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { AccountRequestError, messageFor, readSession, register, signIn, signOut } from "./accountApi";
 import type { SessionAccount } from "./accountApi";
+import CartPage from "./CartPage";
+import { useLoad } from "./loadState";
+import { readCart } from "./memberApi";
+import type { Cart } from "./memberApi";
+import PantryPage from "./PantryPage";
+import ProfilePage from "./ProfilePage";
+import RecipeDemoPage from "./RecipeDemoPage";
 import "./styles.css";
 
 function accountLink(path: "/login" | "/register", returnTo: string, registered = false) {
@@ -24,10 +31,6 @@ function returnPath(value: string | null) {
     return "/";
   }
   return "/";
-}
-
-function messageFor(error: unknown) {
-  return error instanceof AccountRequestError ? error.message : "Could not connect. Try again.";
 }
 
 function AccountForm({
@@ -116,21 +119,30 @@ function AccountForm({
   );
 }
 
-function AccountLanding({ account }: { account: SessionAccount | null }) {
+function AccountRoute({ account, children, adminOnly = false }: {
+  account: SessionAccount | null; children: ReactNode; adminOnly?: boolean;
+}) {
   const { pathname, search, hash } = useLocation();
-  const currentPath = pathname + search + hash;
-
-  if (!account && pathname !== "/") {
-    return <Navigate to={accountLink("/login", currentPath)} replace />;
+  if (!account) {
+    return <Navigate to={accountLink("/login", pathname + search + hash)} replace />;
   }
+  if (adminOnly && account.role !== "ADMIN") {
+    return <LinkedPage title="Access restricted" detail="This page requires an administrator account." />;
+  }
+  return children;
+}
 
+function LinkedPage({ title, detail, backTo = "/recipes", backLabel = "Browse recipes" }: {
+  title: string; detail: string; backTo?: string; backLabel?: string;
+}) {
   return (
-    <section className="account-card">
-      <h1>{account ? `Welcome, ${account.displayName}` : "Mepe Kena"}</h1>
-      {account ? <p className="account-email">{account.email}</p> : (
-        <Link className="button-link" to={accountLink("/login", currentPath)}>Sign in</Link>
-      )}
-    </section>
+    <div className="feature-page">
+      <h1>{title}</h1>
+      <section className="panel">
+        <p>{detail}</p>
+        <Link className="text-link" to={backTo}>{backLabel}</Link>
+      </section>
+    </div>
   );
 }
 
@@ -140,11 +152,28 @@ function App() {
   const [retry, setRetry] = useState(0);
   const [logoutError, setLogoutError] = useState("");
   const [signingOut, setSigningOut] = useState(false);
+  const activeAccountId = useRef<string | null>(null);
   const navigate = useNavigate();
+  const { pathname, search, hash } = useLocation();
+  const cart = useLoad(readCart, !!account);
+  const cartCount = account ? cart.data?.items.length ?? 0 : 0;
+
+  function openSession(next: SessionAccount | null) {
+    activeAccountId.current = next?.id ?? null;
+    setAccount(next);
+  }
+
+  function saveCart(next: Cart) {
+    if (!account || activeAccountId.current !== account.id) return false;
+    cart.setData(next);
+    return true;
+  }
 
   useEffect(() => {
     const controller = new AbortController();
-    readSession(controller.signal).then(setAccount).catch((error: unknown) => {
+    readSession(controller.signal).then(next => {
+      if (!controller.signal.aborted) openSession(next);
+    }).catch((error: unknown) => {
       if (!controller.signal.aborted) setSessionError(messageFor(error));
     });
     return () => controller.abort();
@@ -155,7 +184,8 @@ function App() {
     setLogoutError("");
     try {
       await signOut();
-      setAccount(null);
+      cart.setData(undefined);
+      openSession(null);
       navigate("/login", { replace: true });
     } catch (error) {
       setLogoutError(messageFor(error));
@@ -169,9 +199,21 @@ function App() {
       <header className="site-header">
         <div className="header-content">
           <Link className="brand" to="/">Mepe Kena</Link>
-          {account && <button className="sign-out" onClick={logOut} disabled={signingOut}>
-            {signingOut ? "Signing out…" : "Sign out"}
-          </button>}
+          <nav className="site-nav" aria-label="Main navigation">
+            <NavLink to="/recipes">Recipes</NavLink>
+            <NavLink to="/pantry">Pantry</NavLink>
+            <NavLink to="/cart">Cart <span className="cart-count" aria-live="polite" aria-atomic="true">({cartCount})</span></NavLink>
+            <NavLink to="/orders">Orders</NavLink>
+            <NavLink to="/profile">Profile</NavLink>
+            {account?.role === "ADMIN" && <NavLink to="/admin">Admin</NavLink>}
+          </nav>
+          {account ? (
+            <button className="sign-out" onClick={logOut} disabled={signingOut}>
+              {signingOut ? "Signing out…" : "Sign out"}
+            </button>
+          ) : account === null && !/^\/(login|register)\/?$/i.test(pathname) ? (
+            <Link className="header-sign-in" to={accountLink("/login", pathname + search + hash)}>Sign in</Link>
+          ) : null}
         </div>
       </header>
       <main>
@@ -187,9 +229,31 @@ function App() {
           </section>
         ) : (
           <Routes>
-            <Route path="/login" element={<AccountForm key="login" mode="login" account={account} onSignIn={setAccount} />} />
-            <Route path="/register" element={<AccountForm key="register" mode="register" account={account} onSignIn={setAccount} />} />
-            <Route path="*" element={<AccountLanding account={account} />} />
+            <Route path="/login" element={<AccountForm key="login" mode="login" account={account} onSignIn={openSession} />} />
+            <Route path="/register" element={<AccountForm key="register" mode="register" account={account} onSignIn={openSession} />} />
+            <Route path="/" element={<Navigate to="/recipes" replace />} />
+            <Route path="/recipes" element={<RecipeDemoPage signedIn={!!account} cart={cart.data} loadError={cart.error}
+              retry={cart.retry} onCart={saveCart} loginUrl={path => accountLink("/login", path)} />} />
+            <Route path="/profile" element={<AccountRoute account={account}>
+              {account && <ProfilePage key={account.id} account={account} onProfile={next => {
+                if (next.id === activeAccountId.current) setAccount(next);
+              }} />}
+            </AccountRoute>} />
+            <Route path="/pantry" element={<AccountRoute account={account}><PantryPage /></AccountRoute>} />
+            <Route path="/cart" element={<AccountRoute account={account}>
+              <CartPage cart={cart.data} loadError={cart.error} retry={cart.retry} onCart={saveCart} />
+            </AccountRoute>} />
+            <Route path="/checkout" element={<AccountRoute account={account}>
+              <LinkedPage title="Checkout" detail="Order placement will appear here when checkout is connected."
+                backTo="/cart" backLabel="Back to cart" />
+            </AccountRoute>} />
+            <Route path="/orders" element={<AccountRoute account={account}>
+              <LinkedPage title="Orders" detail="Your orders will appear here once checkout is connected." />
+            </AccountRoute>} />
+            <Route path="/admin" element={<AccountRoute account={account} adminOnly>
+              <LinkedPage title="Admin" detail="Order management will appear here when the admin tools are connected." />
+            </AccountRoute>} />
+            <Route path="*" element={<LinkedPage title="Page not found" detail="Check the address or return to Recipes." />} />
           </Routes>
         )}
       </main>

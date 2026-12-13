@@ -21,12 +21,6 @@ import org.springframework.stereotype.Component;
 
 @Component
 public class PatternDemoRunner implements CommandLineRunner {
-    private static final List<RecipeIngredient> CHICKEN_CURRY = List.of(
-            new RecipeIngredient("mustard oil", 15),
-            new RecipeIngredient("chicken", 200),
-            new RecipeIngredient("onion", 150)
-    );
-
     private final List<StoreGateway> stores;
     private final Optional<PurchaseStrategy> smallestPacket;
     private final Optional<PurchaseStrategy> exactWeight;
@@ -54,9 +48,10 @@ public class PatternDemoRunner implements CommandLineRunner {
             return;
         }
 
-        System.out.println("=== Mepe Kena pattern demo: Chicken Curry (2 servings) ===");
+        System.out.printf("=== Mepe Kena pattern demo: %s (%d servings) ===%n",
+                ChickenCurry.NAME, ChickenCurry.BASE_SERVINGS);
         BigDecimal total = BigDecimal.ZERO;
-        for (RecipeIngredient ingredient : CHICKEN_CURRY) {
+        for (ChickenCurry.Ingredient ingredient : ChickenCurry.INGREDIENTS) {
             Optional<Product> match = findProduct(ingredient.name());
             if (match.isEmpty()) {
                 System.out.printf("[Adapter]  %s -> unavailable. Checkout skipped.%n", ingredient.name());
@@ -92,8 +87,5 @@ public class PatternDemoRunner implements CommandLineRunner {
 
     private static String formatQuantity(double quantity) {
         return BigDecimal.valueOf(quantity).stripTrailingZeros().toPlainString();
-    }
-
-    private record RecipeIngredient(String name, double quantity) {
     }
 }
