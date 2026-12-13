@@ -25,7 +25,7 @@ export default function RecipeDemoPage({ signedIn, cart, loadError, retry, onCar
   async function loadRecipe(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!signedIn) {
-      navigate(loginUrl(`/recipes?servings=${Number(servings)}`));
+      navigate(loginUrl(`/cart-demo?servings=${Number(servings)}`));
       return;
     }
     setPending(true);
