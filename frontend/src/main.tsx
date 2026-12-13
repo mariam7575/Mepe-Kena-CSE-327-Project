@@ -11,6 +11,7 @@ import type { Cart } from "./memberApi";
 import PantryPage from "./PantryPage";
 import ProfilePage from "./ProfilePage";
 import RecipeDemoPage from "./RecipeDemoPage";
+import { previewAccount, uiPreview } from "./uiPreview";
 import "./styles.css";
 
 function accountLink(path: "/login" | "/register", returnTo: string, registered = false) {
@@ -147,12 +148,12 @@ function LinkedPage({ title, detail, backTo = "/recipes", backLabel = "Browse re
 }
 
 function App() {
-  const [account, setAccount] = useState<SessionAccount | null>();
+  const [account, setAccount] = useState<SessionAccount | null | undefined>(uiPreview ? previewAccount : undefined);
   const [sessionError, setSessionError] = useState("");
   const [retry, setRetry] = useState(0);
   const [logoutError, setLogoutError] = useState("");
   const [signingOut, setSigningOut] = useState(false);
-  const activeAccountId = useRef<string | null>(null);
+  const activeAccountId = useRef<string | null>(uiPreview ? previewAccount.id : null);
   const navigate = useNavigate();
   const { pathname, search, hash } = useLocation();
   const cart = useLoad(readCart, !!account);
@@ -170,6 +171,7 @@ function App() {
   }
 
   useEffect(() => {
+    if (uiPreview) return;
     const controller = new AbortController();
     readSession(controller.signal).then(next => {
       if (!controller.signal.aborted) openSession(next);
@@ -207,13 +209,13 @@ function App() {
             <NavLink to="/profile">Profile</NavLink>
             {account?.role === "ADMIN" && <NavLink to="/admin">Admin</NavLink>}
           </nav>
-          {account ? (
+          {!uiPreview && (account ? (
             <button className="sign-out" onClick={logOut} disabled={signingOut}>
               {signingOut ? "Signing out…" : "Sign out"}
             </button>
           ) : account === null && !/^\/(login|register)\/?$/i.test(pathname) ? (
             <Link className="header-sign-in" to={accountLink("/login", pathname + search + hash)}>Sign in</Link>
-          ) : null}
+          ) : null)}
         </div>
       </header>
       <main>
@@ -229,8 +231,10 @@ function App() {
           </section>
         ) : (
           <Routes>
-            <Route path="/login" element={<AccountForm key="login" mode="login" account={account} onSignIn={openSession} />} />
-            <Route path="/register" element={<AccountForm key="register" mode="register" account={account} onSignIn={openSession} />} />
+            <Route path="/login" element={uiPreview ? <Navigate to="/recipes" replace /> :
+              <AccountForm key="login" mode="login" account={account} onSignIn={openSession} />} />
+            <Route path="/register" element={uiPreview ? <Navigate to="/recipes" replace /> :
+              <AccountForm key="register" mode="register" account={account} onSignIn={openSession} />} />
             <Route path="/" element={<Navigate to="/recipes" replace />} />
             <Route path="/recipes" element={<RecipeDemoPage signedIn={!!account} cart={cart.data} loadError={cart.error}
               retry={cart.retry} onCart={saveCart} loginUrl={path => accountLink("/login", path)} />} />
