@@ -1,5 +1,6 @@
 import { AccountRequestError, csrfRequest } from "./accountApi";
 import type { SessionAccount } from "./accountApi";
+import { previewData, uiPreview } from "./uiPreview";
 
 export type AddressFields = {
   recipientName: string;
@@ -62,50 +63,61 @@ function mutate(path: string, method: string, body?: object) {
 }
 
 export async function renameProfile(displayName: string): Promise<SessionAccount> {
+  if (uiPreview) return previewData.renameProfile(displayName);
   return (await checked(await mutate("/api/profile", "PATCH", { displayName }), "Could not save your name. Try again.")).json();
 }
 
-export function listAddresses(signal: AbortSignal) {
+export async function listAddresses(signal: AbortSignal) {
+  if (uiPreview) return previewData.listAddresses();
   return load<Address[]>(addresses, "Could not load your addresses.", signal);
 }
 
 export async function saveAddress(fields: AddressFields, id?: string): Promise<Address> {
+  if (uiPreview) return previewData.saveAddress(fields, id);
   return (await checked(await mutate(id ? `${addresses}/${id}` : addresses, id ? "PUT" : "POST", fields),
     "Could not save the address. Check the fields and try again.")).json();
 }
 
 export async function removeAddress(id: string) {
+  if (uiPreview) return previewData.removeAddress(id);
   await checked(await mutate(`${addresses}/${id}`, "DELETE"), "Could not remove the address. Try again.");
 }
 
-export function listPantry(signal: AbortSignal) {
+export async function listPantry(signal: AbortSignal) {
+  if (uiPreview) return previewData.listPantry();
   return load<PantryItem[]>(pantry, "Could not load your pantry.", signal);
 }
 
 export async function addPantryItem(ingredient: string): Promise<PantryItem> {
+  if (uiPreview) return previewData.addPantryItem(ingredient);
   const response = await mutate(pantry, "POST", { ingredient });
   if (response.status === 409) throw new AccountRequestError("That ingredient is already in your pantry.");
   return (await checked(response, "Could not add the ingredient. Try again.")).json();
 }
 
 export async function removePantryItem(id: string) {
+  if (uiPreview) return previewData.removePantryItem(id);
   await checked(await mutate(`${pantry}/${id}`, "DELETE"), "Could not remove the ingredient. Try again.");
 }
 
-export function readCart(signal: AbortSignal) {
+export async function readCart(signal: AbortSignal) {
+  if (uiPreview) return previewData.readCart();
   return load<Cart>(cart, "Could not load your cart.", signal);
 }
 
 export async function buildDemoCart(servings: number): Promise<Cart> {
+  if (uiPreview) return previewData.buildDemoCart(servings);
   return (await checked(await mutate(`${cart}/demo-recipe?servings=${servings}`, "PUT"),
     "Could not load the recipe into your cart. Try again.")).json();
 }
 
 export async function saveCartQuantity(id: string, quantity: number): Promise<Cart> {
+  if (uiPreview) return previewData.saveCartQuantity(id, quantity);
   return (await checked(await mutate(`${cart}/items/${id}`, "PATCH", { quantity }),
     "Could not save the quantity. Check the amount and try again.")).json();
 }
 
 export async function removeCartItem(id: string): Promise<Cart> {
+  if (uiPreview) return previewData.removeCartItem(id);
   return (await checked(await mutate(`${cart}/items/${id}`, "DELETE"), "Could not remove the item. Try again.")).json();
 }
