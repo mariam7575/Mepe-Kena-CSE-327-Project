@@ -48,6 +48,10 @@ class Account {
         return displayName;
     }
 
+    void rename(String displayName) {
+        this.displayName = displayName;
+    }
+
     String passwordHash() {
         return passwordHash;
     }

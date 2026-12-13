@@ -7,6 +7,10 @@ export type SessionAccount = {
 
 export class AccountRequestError extends Error {}
 
+export function messageFor(error: unknown) {
+  return error instanceof AccountRequestError ? error.message : "Could not connect. Try again.";
+}
+
 export async function readSession(signal?: AbortSignal): Promise<SessionAccount | null> {
   const response = await fetch("/api/auth/session", { signal });
   if (response.status === 401) return null;
@@ -14,18 +18,23 @@ export async function readSession(signal?: AbortSignal): Promise<SessionAccount 
   return response.json();
 }
 
-async function post(action: string, body?: BodyInit, contentType?: string) {
+export async function csrfRequest(path: string, options: RequestInit) {
   const tokenResponse = await fetch("/api/auth/csrf");
   if (!tokenResponse.ok) throw new AccountRequestError("Could not connect. Try again.");
   const { headerName, token } = await tokenResponse.json() as { headerName: string; token: string };
-  const headers = new Headers({ [headerName]: token });
-  if (contentType) headers.set("Content-Type", contentType);
+  const headers = new Headers(options.headers);
+  headers.set(headerName, token);
 
-  const response = await fetch(`/api/auth/${action}`, { method: "POST", headers, body });
+  const response = await fetch(path, { ...options, headers });
   if (response.status === 403) {
     throw new AccountRequestError("Your session changed. Try again.");
   }
   return response;
+}
+
+function post(action: string, body?: BodyInit, contentType?: string) {
+  const headers = contentType ? { "Content-Type": contentType } : undefined;
+  return csrfRequest(`/api/auth/${action}`, { method: "POST", headers, body });
 }
 
 export async function signIn(email: string, password: string): Promise<SessionAccount> {

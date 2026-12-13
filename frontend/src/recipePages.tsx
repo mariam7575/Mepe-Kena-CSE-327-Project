@@ -45,6 +45,7 @@ export function HomePage({ account, loginLink }: { account: SessionAccount | nul
         <div className="hero-actions">
           <Link className="button-link" to="/recipes">Browse recipes</Link>
           {!account && <Link className="button-link secondary" to={loginLink}>Sign in</Link>}
+          <Link className="button-link secondary" to="/cart-demo">Try the cart demo</Link>
         </div>
       </section>
 
