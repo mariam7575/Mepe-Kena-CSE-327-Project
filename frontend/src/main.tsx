@@ -14,6 +14,7 @@ import RecipeDemoPage from "./RecipeDemoPage";
 import { previewAccount, uiPreview } from "./uiPreview";
 import { HomePage, RecipeDetailPage, RecipeListPage } from "./recipePages";
 import "./styles.css";
+import { Orders, DeliveryFeed } from "./Orders";
 
 function accountLink(path: "/login" | "/register", returnTo: string, registered = false) {
   const params = new URLSearchParams({ returnTo });
@@ -62,13 +63,14 @@ function AccountForm({
     const password = String(form.get("password"));
     try {
       if (signingIn) {
-        onSignIn(await signIn(email, password));
+        onSignIn(uiPreview ? {...previewAccount,email} : await signIn(email, password));
         navigate(destination, { replace: true });
       } else {
         if (new TextEncoder().encode(password).length > 72) {
           throw new AccountRequestError("Use a shorter password. The limit is 72 UTF-8 bytes.");
         }
-        await register(String(form.get("displayName")).trim(), email, password);
+        if (uiPreview) previewAccount.displayName = String(form.get("displayName")).trim();
+        else await register(String(form.get("displayName")).trim(), email, password);
         navigate(accountLink("/login", destination, true), { replace: true });
       }
     } catch (failure) {
@@ -82,6 +84,7 @@ function AccountForm({
     <section className="account-card" aria-labelledby="account-title">
       <h1 id="account-title">{signingIn ? "Sign in" : "Create an account"}</h1>
       {signingIn && params.get("registered") === "true" && <p role="status">Your account is ready. Sign in to continue.</p>}
+      {uiPreview && <p>Demo only. Use fictional details. Any valid email and password open the same sample account.</p>}
       <form onSubmit={submit}>
         {!signingIn && (
           <label>
@@ -187,7 +190,7 @@ function App() {
     setSigningOut(true);
     setLogoutError("");
     try {
-      await signOut();
+      if (!uiPreview) await signOut(); else previewAccount.role = "CUSTOMER";
       cart.setData(undefined);
       openSession(null);
       navigate("/login", { replace: true });
@@ -215,7 +218,13 @@ function App() {
             <NavLink to="/profile">Profile</NavLink>
             {account?.role === "ADMIN" && <NavLink to="/admin">Admin</NavLink>}
           </nav>
-          {!uiPreview && (account ? (
+          {uiPreview && account && <button className="sign-out" onClick={() => {
+            const admin = account.role !== "ADMIN";
+            previewAccount.role = admin ? "ADMIN" : "CUSTOMER";
+            openSession({...account,role:previewAccount.role});
+            navigate(admin ? "/admin" : "/orders");
+          }}>Preview as {account.role === "ADMIN" ? "shopper" : "admin"}</button>}
+          {(account ? (
             <button className="sign-out" onClick={logOut} disabled={signingOut}>
               {signingOut ? "Signing out…" : "Sign out"}
             </button>
@@ -224,6 +233,7 @@ function App() {
           ) : null)}
         </div>
       </header>
+      {account && <DeliveryFeed key={account.id} />}
       <main>
         {logoutError && <p className="form-error logout-error" role="alert">{logoutError}</p>}
         {account === undefined ? (
@@ -237,9 +247,9 @@ function App() {
           </section>
         ) : (
           <Routes>
-            <Route path="/login" element={uiPreview ? <Navigate to="/recipes" replace /> :
+            <Route path="/login" element={
               <AccountForm key="login" mode="login" account={account} onSignIn={openSession} />} />
-            <Route path="/register" element={uiPreview ? <Navigate to="/recipes" replace /> :
+            <Route path="/register" element={
               <AccountForm key="register" mode="register" account={account} onSignIn={openSession} />} />
             <Route path="/" element={uiPreview ? <Navigate to="/recipes" replace /> :
               <HomePage account={account} loginLink={loginLink} />} />
@@ -259,11 +269,11 @@ function App() {
               <LinkedPage title="Checkout" detail="Order placement will appear here when checkout is connected."
                 backTo="/cart" backLabel="Back to cart" />
             </AccountRoute>} />
-            <Route path="/orders" element={<AccountRoute account={account}>
-              <LinkedPage title="Orders" detail="Your orders will appear here once checkout is connected." />
+            <Route path="/orders/:id?" element={<AccountRoute account={account}>
+              <Orders />
             </AccountRoute>} />
             <Route path="/admin" element={<AccountRoute account={account} adminOnly>
-              <LinkedPage title="Admin" detail="Order management will appear here when the admin tools are connected." />
+              <Orders admin />
             </AccountRoute>} />
             <Route path="*" element={<LinkedPage title="Page not found" detail="Check the address or return to Recipes." />} />
           </Routes>
@@ -280,3 +290,4 @@ createRoot(document.getElementById("root")!).render(
     </BrowserRouter>
   </StrictMode>,
 );
+
