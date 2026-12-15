@@ -1,3 +1,4 @@
+import { endPreview, loginPreview, registerPreview, rememberPreview, restorePreview } from "./previewAuth";
 import { StrictMode, useEffect, useRef, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import { createRoot } from "react-dom/client";
@@ -63,13 +64,13 @@ function AccountForm({
     const password = String(form.get("password"));
     try {
       if (signingIn) {
-        onSignIn(uiPreview ? {...previewAccount,email} : await signIn(email, password));
+        onSignIn(uiPreview ? await loginPreview(email, password) : await signIn(email, password));
         navigate(destination, { replace: true });
       } else {
         if (new TextEncoder().encode(password).length > 72) {
           throw new AccountRequestError("Use a shorter password. The limit is 72 UTF-8 bytes.");
         }
-        if (uiPreview) previewAccount.displayName = String(form.get("displayName")).trim();
+        if (uiPreview) await registerPreview(String(form.get("displayName")).trim(), email, password);
         else await register(String(form.get("displayName")).trim(), email, password);
         navigate(accountLink("/login", destination, true), { replace: true });
       }
@@ -84,7 +85,7 @@ function AccountForm({
     <section className="account-card" aria-labelledby="account-title">
       <h1 id="account-title">{signingIn ? "Sign in" : "Create an account"}</h1>
       {signingIn && params.get("registered") === "true" && <p role="status">Your account is ready. Sign in to continue.</p>}
-      {uiPreview && <p>Demo only. Use fictional details. Any valid email and password open the same sample account.</p>}
+      {uiPreview && <p>Demo only. Use the shared account or register with fictional details for this tab.</p>}
       <form onSubmit={submit}>
         {!signingIn && (
           <label>
@@ -152,12 +153,12 @@ function LinkedPage({ title, detail, backTo = "/recipes", backLabel = "Browse re
 }
 
 function App() {
-  const [account, setAccount] = useState<SessionAccount | null | undefined>(uiPreview ? previewAccount : undefined);
+  const [account, setAccount] = useState<SessionAccount | null | undefined>(() => uiPreview ? restorePreview() : undefined);
   const [sessionError, setSessionError] = useState("");
   const [retry, setRetry] = useState(0);
   const [logoutError, setLogoutError] = useState("");
   const [signingOut, setSigningOut] = useState(false);
-  const activeAccountId = useRef<string | null>(uiPreview ? previewAccount.id : null);
+  const activeAccountId = useRef<string | null>(account?.id ?? null);
   const navigate = useNavigate();
   const { pathname, search, hash } = useLocation();
   const loginLink = accountLink("/login", returnPath(pathname + search));
@@ -165,6 +166,7 @@ function App() {
   const cartCount = account ? cart.data?.items.length ?? 0 : 0;
 
   function openSession(next: SessionAccount | null) {
+    if (uiPreview && next) { Object.assign(previewAccount, next); rememberPreview(next); }
     activeAccountId.current = next?.id ?? null;
     setAccount(next);
   }
@@ -190,7 +192,12 @@ function App() {
     setSigningOut(true);
     setLogoutError("");
     try {
-      if (!uiPreview) await signOut(); else previewAccount.role = "CUSTOMER";
+      if (uiPreview) {
+        endPreview();
+        window.location.replace("/login");
+        return;
+      }
+      await signOut();
       cart.setData(undefined);
       openSession(null);
       navigate("/login", { replace: true });
@@ -218,7 +225,7 @@ function App() {
             <NavLink to="/profile">Profile</NavLink>
             {account?.role === "ADMIN" && <NavLink to="/admin">Admin</NavLink>}
           </nav>
-          {uiPreview && account && <button className="sign-out" onClick={() => {
+          {uiPreview && account?.id === "preview" && <button className="sign-out" onClick={() => {
             const admin = account.role !== "ADMIN";
             previewAccount.role = admin ? "ADMIN" : "CUSTOMER";
             openSession({...account,role:previewAccount.role});
@@ -246,6 +253,8 @@ function App() {
             ) : <p role="status">Checking your session…</p>}
           </section>
         ) : (
+          uiPreview && !account && !/^\/(login|register)\/?$/i.test(pathname) ?
+          <Navigate to={loginLink} replace /> :
           <Routes>
             <Route path="/login" element={
               <AccountForm key="login" mode="login" account={account} onSignIn={openSession} />} />
@@ -258,7 +267,7 @@ function App() {
             <Route path="/cart-demo" element={recipeDemo} />
             <Route path="/profile" element={<AccountRoute account={account}>
               {account && <ProfilePage key={account.id} account={account} onProfile={next => {
-                if (next.id === activeAccountId.current) setAccount(next);
+                if (next.id === activeAccountId.current) openSession(next);
               }} />}
             </AccountRoute>} />
             <Route path="/pantry" element={<AccountRoute account={account}><PantryPage /></AccountRoute>} />
@@ -290,4 +299,3 @@ createRoot(document.getElementById("root")!).render(
     </BrowserRouter>
   </StrictMode>,
 );
-
