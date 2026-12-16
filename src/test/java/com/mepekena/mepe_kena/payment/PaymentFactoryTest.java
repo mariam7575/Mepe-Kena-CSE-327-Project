@@ -1,6 +1,7 @@
 package com.mepekena.mepe_kena.payment;
 
 import java.math.BigDecimal;
+import java.util.List;
 
 import org.junit.jupiter.api.Test;
 
@@ -11,11 +12,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class PaymentFactoryTest {
     private static final BigDecimal TOTAL = new BigDecimal("193.00");
 
-    private final PaymentFactory factory = new PaymentFactory();
+    private final PaymentFactoryRegistry factories = new PaymentFactoryRegistry(List.of(
+            new BkashPaymentFactory(), new CardPaymentFactory(), new CashOnDeliveryPaymentFactory()));
 
     @Test
     void createsBkashPayment() {
-        PaymentMethod payment = factory.create(PaymentType.BKASH);
+        PaymentMethod payment = factories.forType(PaymentType.BKASH).createPaymentMethod();
         assertInstanceOf(BkashPayment.class, payment);
 
         PaymentResult result = payment.pay(TOTAL);
@@ -26,7 +28,7 @@ class PaymentFactoryTest {
 
     @Test
     void createsCardPayment() {
-        PaymentMethod payment = factory.create(PaymentType.CARD);
+        PaymentMethod payment = factories.forType(PaymentType.CARD).createPaymentMethod();
         assertInstanceOf(CardPayment.class, payment);
 
         PaymentResult result = payment.pay(TOTAL);
@@ -37,7 +39,7 @@ class PaymentFactoryTest {
 
     @Test
     void createsPendingCashOnDeliveryPayment() {
-        PaymentMethod payment = factory.create(PaymentType.CASH_ON_DELIVERY);
+        PaymentMethod payment = factories.forType(PaymentType.CASH_ON_DELIVERY).createPaymentMethod();
         assertInstanceOf(CashOnDeliveryPayment.class, payment);
 
         PaymentResult result = payment.pay(TOTAL);

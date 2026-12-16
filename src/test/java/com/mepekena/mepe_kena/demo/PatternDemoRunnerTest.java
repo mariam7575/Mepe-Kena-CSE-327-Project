@@ -7,7 +7,9 @@ import java.util.Optional;
 
 import com.mepekena.mepe_kena.cart.CartItem;
 import com.mepekena.mepe_kena.cart.strategy.PurchaseStrategy;
-import com.mepekena.mepe_kena.payment.PaymentFactory;
+import com.mepekena.mepe_kena.payment.BkashPaymentFactory;
+import com.mepekena.mepe_kena.payment.CashOnDeliveryPaymentFactory;
+import com.mepekena.mepe_kena.payment.PaymentFactoryRegistry;
 import com.mepekena.mepe_kena.payment.PaymentType;
 import com.mepekena.mepe_kena.store.Product;
 import com.mepekena.mepe_kena.store.StoreGateway;
@@ -71,8 +73,9 @@ class PatternDemoRunnerTest {
             return new CartItem(product.name(), quantity, product.unit(),
                     product.price().multiply(quantityInPacks), "Exact weight");
         };
-        new PatternDemoRunner(stores, Optional.of(smallestPacket), Optional.of(exactWeight),
-                new PaymentFactory(), type).run();
+        PaymentFactoryRegistry paymentFactories = new PaymentFactoryRegistry(List.of(
+                new BkashPaymentFactory(), new CashOnDeliveryPaymentFactory()));
+        new PatternDemoRunner(stores, Optional.of(smallestPacket), Optional.of(exactWeight), paymentFactories, type).run();
     }
 
     private record TestStore(String storeName, Map<String, List<Product>> catalog) implements StoreGateway {

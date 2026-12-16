@@ -1,13 +1,14 @@
+import { restorePreview } from "./previewAuth";
 import { AccountRequestError } from "./accountApi";
 import type { SessionAccount } from "./accountApi";
 import type { Address, AddressFields, Cart, CartItem, PantryItem } from "./memberApi";
 
 export const uiPreview = import.meta.env.MODE !== "app";
 
-export const previewAccount: SessionAccount = {
+export const previewAccount: SessionAccount = (uiPreview && restorePreview()) || {
   id: "preview",
-  displayName: "Demo Shopper",
-  email: "demo@example.com",
+  displayName: "Mepe Kena",
+  email: "mepekena@gmail.com",
   role: "CUSTOMER",
 };
 

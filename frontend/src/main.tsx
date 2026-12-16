@@ -1,3 +1,4 @@
+import { endPreview, loginPreview, registerPreview, rememberPreview, restorePreview } from "./previewAuth";
 import { StrictMode, useEffect, useRef, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import { createRoot } from "react-dom/client";
@@ -14,6 +15,7 @@ import RecipeDemoPage from "./RecipeDemoPage";
 import { previewAccount, uiPreview } from "./uiPreview";
 import { HomePage, RecipeDetailPage, RecipeListPage } from "./recipePages";
 import "./styles.css";
+import { Orders, DeliveryFeed } from "./Orders";
 
 function accountLink(path: "/login" | "/register", returnTo: string, registered = false) {
   const params = new URLSearchParams({ returnTo });
@@ -62,13 +64,14 @@ function AccountForm({
     const password = String(form.get("password"));
     try {
       if (signingIn) {
-        onSignIn(await signIn(email, password));
+        onSignIn(uiPreview ? await loginPreview(email, password) : await signIn(email, password));
         navigate(destination, { replace: true });
       } else {
         if (new TextEncoder().encode(password).length > 72) {
           throw new AccountRequestError("Use a shorter password. The limit is 72 UTF-8 bytes.");
         }
-        await register(String(form.get("displayName")).trim(), email, password);
+        if (uiPreview) await registerPreview(String(form.get("displayName")).trim(), email, password);
+        else await register(String(form.get("displayName")).trim(), email, password);
         navigate(accountLink("/login", destination, true), { replace: true });
       }
     } catch (failure) {
@@ -82,6 +85,7 @@ function AccountForm({
     <section className="account-card" aria-labelledby="account-title">
       <h1 id="account-title">{signingIn ? "Sign in" : "Create an account"}</h1>
       {signingIn && params.get("registered") === "true" && <p role="status">Your account is ready. Sign in to continue.</p>}
+      {uiPreview && <p>Demo only. Use the shared account or register with fictional details for this tab.</p>}
       <form onSubmit={submit}>
         {!signingIn && (
           <label>
@@ -149,12 +153,12 @@ function LinkedPage({ title, detail, backTo = "/recipes", backLabel = "Browse re
 }
 
 function App() {
-  const [account, setAccount] = useState<SessionAccount | null | undefined>(uiPreview ? previewAccount : undefined);
+  const [account, setAccount] = useState<SessionAccount | null | undefined>(() => uiPreview ? restorePreview() : undefined);
   const [sessionError, setSessionError] = useState("");
   const [retry, setRetry] = useState(0);
   const [logoutError, setLogoutError] = useState("");
   const [signingOut, setSigningOut] = useState(false);
-  const activeAccountId = useRef<string | null>(uiPreview ? previewAccount.id : null);
+  const activeAccountId = useRef<string | null>(account?.id ?? null);
   const navigate = useNavigate();
   const { pathname, search, hash } = useLocation();
   const loginLink = accountLink("/login", returnPath(pathname + search));
@@ -162,6 +166,7 @@ function App() {
   const cartCount = account ? cart.data?.items.length ?? 0 : 0;
 
   function openSession(next: SessionAccount | null) {
+    if (uiPreview && next) { Object.assign(previewAccount, next); rememberPreview(next); }
     activeAccountId.current = next?.id ?? null;
     setAccount(next);
   }
@@ -187,6 +192,11 @@ function App() {
     setSigningOut(true);
     setLogoutError("");
     try {
+      if (uiPreview) {
+        endPreview();
+        window.location.replace("/login");
+        return;
+      }
       await signOut();
       cart.setData(undefined);
       openSession(null);
@@ -198,13 +208,16 @@ function App() {
     }
   }
 
+  const recipeDemo = <RecipeDemoPage signedIn={!!account} cart={cart.data} loadError={cart.error}
+    retry={cart.retry} onCart={saveCart} loginUrl={path => accountLink("/login", path)} />;
+
   return (
     <>
       <header className="site-header">
         <div className="header-content">
           <Link className="brand" to="/">Mepe Kena</Link>
           <nav className="site-nav" aria-label="Main navigation">
-            <NavLink to="/" end>Home</NavLink>
+            {!uiPreview && <NavLink to="/" end>Home</NavLink>}
             <NavLink to="/recipes">Recipes</NavLink>
             <NavLink to="/pantry">Pantry</NavLink>
             <NavLink to="/cart">Cart <span className="cart-count" aria-live="polite" aria-atomic="true">({cartCount})</span></NavLink>
@@ -212,7 +225,13 @@ function App() {
             <NavLink to="/profile">Profile</NavLink>
             {account?.role === "ADMIN" && <NavLink to="/admin">Admin</NavLink>}
           </nav>
-          {!uiPreview && (account ? (
+          {uiPreview && account?.id === "preview" && <button className="sign-out" onClick={() => {
+            const admin = account.role !== "ADMIN";
+            previewAccount.role = admin ? "ADMIN" : "CUSTOMER";
+            openSession({...account,role:previewAccount.role});
+            navigate(admin ? "/admin" : "/orders");
+          }}>Preview as {account.role === "ADMIN" ? "shopper" : "admin"}</button>}
+          {(account ? (
             <button className="sign-out" onClick={logOut} disabled={signingOut}>
               {signingOut ? "Signing out…" : "Sign out"}
             </button>
@@ -221,6 +240,7 @@ function App() {
           ) : null)}
         </div>
       </header>
+      {account && <DeliveryFeed key={account.id} />}
       <main>
         {logoutError && <p className="form-error logout-error" role="alert">{logoutError}</p>}
         {account === undefined ? (
@@ -233,23 +253,21 @@ function App() {
             ) : <p role="status">Checking your session…</p>}
           </section>
         ) : (
+          uiPreview && !account && !/^\/(login|register)\/?$/i.test(pathname) ?
+          <Navigate to={loginLink} replace /> :
           <Routes>
-            <Route path="/login" element={uiPreview ? <Navigate to="/recipes" replace /> :
+            <Route path="/login" element={
               <AccountForm key="login" mode="login" account={account} onSignIn={openSession} />} />
-            <Route path="/register" element={uiPreview ? <Navigate to="/recipes" replace /> :
+            <Route path="/register" element={
               <AccountForm key="register" mode="register" account={account} onSignIn={openSession} />} />
-            <Route path="/" element={<Navigate to="/recipes" replace />} />
-            <Route path="/recipes" element={<RecipeDemoPage signedIn={!!account} cart={cart.data} loadError={cart.error}
-            <Route path="/login" element={<AccountForm key="login" mode="login" account={account} onSignIn={openSession} />} />
-            <Route path="/register" element={<AccountForm key="register" mode="register" account={account} onSignIn={openSession} />} />
-            <Route path="/" element={<HomePage account={account} loginLink={loginLink} />} />
-            <Route path="/recipes" element={<RecipeListPage />} />
-            <Route path="/recipes/:slug" element={<RecipeDetailPage />} />
-            <Route path="/cart-demo" element={<RecipeDemoPage signedIn={!!account} cart={cart.data} loadError={cart.error}
-              retry={cart.retry} onCart={saveCart} loginUrl={path => accountLink("/login", path)} />} />
+            <Route path="/" element={uiPreview ? <Navigate to="/recipes" replace /> :
+              <HomePage account={account} loginLink={loginLink} />} />
+            <Route path="/recipes" element={uiPreview ? recipeDemo : <RecipeListPage />} />
+            <Route path="/recipes/:slug" element={uiPreview ? <Navigate to="/recipes" replace /> : <RecipeDetailPage />} />
+            <Route path="/cart-demo" element={recipeDemo} />
             <Route path="/profile" element={<AccountRoute account={account}>
               {account && <ProfilePage key={account.id} account={account} onProfile={next => {
-                if (next.id === activeAccountId.current) setAccount(next);
+                if (next.id === activeAccountId.current) openSession(next);
               }} />}
             </AccountRoute>} />
             <Route path="/pantry" element={<AccountRoute account={account}><PantryPage /></AccountRoute>} />
@@ -260,11 +278,11 @@ function App() {
               <LinkedPage title="Checkout" detail="Order placement will appear here when checkout is connected."
                 backTo="/cart" backLabel="Back to cart" />
             </AccountRoute>} />
-            <Route path="/orders" element={<AccountRoute account={account}>
-              <LinkedPage title="Orders" detail="Your orders will appear here once checkout is connected." />
+            <Route path="/orders/:id?" element={<AccountRoute account={account}>
+              <Orders />
             </AccountRoute>} />
             <Route path="/admin" element={<AccountRoute account={account} adminOnly>
-              <LinkedPage title="Admin" detail="Order management will appear here when the admin tools are connected." />
+              <Orders admin />
             </AccountRoute>} />
             <Route path="*" element={<LinkedPage title="Page not found" detail="Check the address or return to Recipes." />} />
           </Routes>
