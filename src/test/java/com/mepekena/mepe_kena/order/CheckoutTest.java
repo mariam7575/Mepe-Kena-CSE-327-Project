@@ -1,5 +1,9 @@
 package com.mepekena.mepe_kena.order;
 
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+
 import com.mepekena.mepe_kena.payment.PaymentType;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -108,14 +112,52 @@ class CheckoutTest {
         }
     }
 
+    @Test
+    void onlyOneBuyerGetsTheLastPack() throws Exception {
+        long firstBuyer = userId;
+        long firstAddress = addressId;
+        customerWithCartAndAddress();
+        var start = new CyclicBarrier(2);
+        String dal = "Red Masoor Dal 500g";
+        int before = stockOf(dal);
+        int onions = stockOf("Onion (loose)");
+        setStock(dal, 1);
+        try (var workers = Executors.newFixedThreadPool(2)) {
+            var first = workers.submit(() -> buy(start, firstBuyer, firstAddress));
+            var second = workers.submit(() -> buy(start, userId, addressId));
+            assertThat(java.util.List.of(first.get(20, TimeUnit.SECONDS), second.get(20, TimeUnit.SECONDS)))
+                    .containsExactlyInAnyOrder(HttpStatus.OK, HttpStatus.CONFLICT);
+            assertThat(stockOf(dal)).isZero();
+            assertThat(stockOf("Onion (loose)")).isEqualTo(onions - 1);
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM orders WHERE user_id IN (?, ?)",
+                    Integer.class, firstBuyer, userId)).isOne();
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM payments p JOIN orders o ON p.order_id=o.id "
+                    + "WHERE o.user_id IN (?, ?)", Integer.class, firstBuyer, userId)).isOne();
+        } finally {
+            setStock(dal, before);
+            setStock("Onion (loose)", onions);
+        }
+    }
+
+    private HttpStatus buy(CyclicBarrier start, long buyer, long address) throws Exception {
+        start.await(10, TimeUnit.SECONDS);
+        try {
+            orders.placeOrder(buyer, address, PaymentType.CASH_ON_DELIVERY);
+            return HttpStatus.OK;
+        } catch (ResponseStatusException conflict) {
+            if (!conflict.getStatusCode().equals(HttpStatus.CONFLICT)) throw conflict;
+            return HttpStatus.CONFLICT;
+        }
+    }
+
     private int stockOf(String product) {
         return jdbc.queryForObject("SELECT stock_units FROM inventory "
-                + "WHERE product_id = (SELECT id FROM products WHERE name = ?)", Integer.class, product);
+                + "WHERE product_id = (SELECT id FROM products WHERE name = ? AND store_id = (SELECT id FROM stores WHERE name = 'FreshMart'))", Integer.class, product);
     }
 
     private void setStock(String product, int units) {
         jdbc.update("UPDATE inventory SET stock_units = ? "
-                + "WHERE product_id = (SELECT id FROM products WHERE name = ?)", units, product);
+                + "WHERE product_id = (SELECT id FROM products WHERE name = ? AND store_id = (SELECT id FROM stores WHERE name = 'FreshMart'))", units, product);
     }
 
     @Test
