@@ -1,12 +1,8 @@
 package com.mepekena.mepe_kena.cart;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.util.Comparator;
-import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -21,6 +17,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+/**
+ * Single entry point for the signed-in shopper. Resolve pantry and serving
+ * needs, quote through store adapters and purchase strategies, then save
+ * only after every ingredient has a matching product.
+ */
 @Service
 class CartFacade {
     private final AccountService accounts;
@@ -50,30 +51,13 @@ class CartFacade {
         accounts.lockUser(userId);
         Set<String> onHand = pantry.findAllByUserIdOrderByIngredient(userId).stream()
                 .map(PantryItem::ingredient).collect(Collectors.toSet());
-        Set<String> exclusions = new LinkedHashSet<>();
-        Map<ShoppingIngredient, BigDecimal> requirements = new LinkedHashMap<>();
-
-        for (CartRecipe.Ingredient ingredient : recipe.ingredients()) {
-            String original = normalize(ingredient.name());
-            String selected = ingredient.approvedSubstitute() == null || ingredient.approvedSubstitute().isBlank()
-                    ? original : normalize(ingredient.approvedSubstitute());
-            if (onHand.contains(original)) {
-                exclusions.add(original);
-            } else if (onHand.contains(selected)) {
-                exclusions.add(selected);
-            } else {
-                requirements.merge(new ShoppingIngredient(selected, ingredient.unit()), ingredient.quantity(), BigDecimal::add);
-            }
-        }
-
-        List<SavedCartItem> items = requirements.entrySet().stream()
-                .map(entry -> quote(entry.getKey(), entry.getValue()
-                        .multiply(BigDecimal.valueOf(recipe.servings()))
-                        .divide(BigDecimal.valueOf(recipe.baseServings()), 3, RoundingMode.CEILING)))
+        ShoppingPlan plan = ShoppingPlan.forRecipe(recipe, onHand);
+        List<SavedCartItem> items = plan.quantities().entrySet().stream()
+                .map(entry -> quote(entry.getKey(), entry.getValue()))
                 .toList();
 
         Cart cart = carts.findByUserId(userId).orElseGet(() -> new Cart(userId));
-        cart.replace(recipe.recipeName().strip(), recipe.servings(), items, exclusions);
+        cart.replace(recipe.recipeName().strip(), recipe.servings(), items, plan.exclusions());
         return CartSnapshot.from(carts.saveAndFlush(cart));
     }
 
@@ -101,7 +85,7 @@ class CartFacade {
         return CartSnapshot.from(cart);
     }
 
-    private SavedCartItem quote(ShoppingIngredient ingredient, BigDecimal quantity) {
+    private SavedCartItem quote(ShoppingPlan.ShoppingIngredient ingredient, BigDecimal quantity) {
         PurchaseOption best = stores.stream().flatMap(store -> store.search(ingredient.name()).stream())
                 .filter(product -> product.unit().equals(ingredient.unit()))
                 .map(product -> {
@@ -121,17 +105,6 @@ class CartFacade {
 
     private static ResponseStatusException itemNotFound() {
         return new ResponseStatusException(HttpStatus.NOT_FOUND);
-    }
-
-    private static String normalize(String ingredient) {
-        String normalized = PantryItem.normalize(ingredient);
-        if (normalized.length() > 100) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Ingredient name is too long");
-        }
-        return normalized;
-    }
-
-    private record ShoppingIngredient(String name, String unit) {
     }
 
     private record PurchaseOption(Product product, CartItem purchase) {

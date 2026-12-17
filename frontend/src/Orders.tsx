@@ -3,10 +3,10 @@ import { Link, useParams } from "react-router-dom";
 import * as L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { csrfRequest } from "./accountApi";
-import { uiPreview } from "./uiPreview";
+import { previewAccount, uiPreview } from "./uiPreview";
 import "./orders.css";
 
-const stages = ["Placed", "Preparing", "Dispatched", "Delivered"];
+const stages = ["Placed", "Confirmed", "Preparing", "Dispatched", "Delivered"];
 type Update = {
   eventId: string;
   status: string;
@@ -30,10 +30,10 @@ const date = (at: string) =>
     hour: "2-digit",
     minute: "2-digit",
     timeZone: "Asia/Dhaka",
-  }) + " BST";
-const key = "mepe.demo.orders.v1";
+  }) + " (Dhaka)";
+const orderKey = () => "mepe.demo.orders.v2." + previewAccount.id;
 function sample(): Order[] {
-  const stored = localStorage.getItem(key);
+  const stored = localStorage.getItem(orderKey());
   if (stored) return JSON.parse(stored);
   const orders = [
     "Chicken curry",
@@ -45,16 +45,16 @@ function sample(): Order[] {
     id: String(1048 - i),
     address: ["Dhanmondi", "Banani", "Uttara", "Mirpur"][i] + ", Dhaka",
     total: [428, 285, 760, 215][i],
-    history: stages.slice(0, [2, 3, 1, 4][i]).map((status, j) => ({
+    history: stages.slice(0, [3, 4, 1, 5][i]).map((status, j) => ({
       status,
       eventId: i + "-" + j,
       at: new Date(
         Date.now() - ([20, 42, 4, 1560][i] - j * 9) * 60000,
       ).toISOString(),
-      ...(j === 2 ? { lat: 23.789, lng: 90.404 } : {}),
+      ...(j === 3 ? { lat: 23.789, lng: 90.404 } : {}),
     })),
   }));
-  localStorage.setItem(key, JSON.stringify(orders));
+  localStorage.setItem(orderKey(), JSON.stringify(orders));
   return orders;
 }
 
@@ -76,7 +76,7 @@ export function DeliveryFeed() {
       window.dispatchEvent(new Event("reloadOrders"));
     }
     function storage(e: StorageEvent) {
-      if (e.key !== key || !e.newValue) return;
+      if (!uiPreview || e.key !== orderKey() || !e.newValue) return;
       const old: Order[] = JSON.parse(e.oldValue || "[]");
       for (const o of JSON.parse(e.newValue) as Order[])
         if (
@@ -198,7 +198,7 @@ function LocationMap({ update }: { update: Update }) {
         </>
       ) : (
         <p>
-          {update.status === "Delivered"
+          {update.status === "Cancelled" ? "Order cancelled." : update.status === "Delivered"
             ? "Delivery complete."
             : "No courier location available yet."}
         </p>
@@ -216,13 +216,34 @@ function Editor({
   save: (order: Order) => void;
 }) {
   const current = latest(order);
-  const options = stages.slice(stages.indexOf(current.status) + 1);
+  const transitions: Record<string, string[]> = {
+    Placed: ["Confirmed", "Cancelled"],
+    Confirmed: ["Preparing", "Cancelled"],
+    Preparing: ["Dispatched", "Cancelled"],
+    Dispatched: ["Delivered", "Dispatched"],
+  };
+  const options = transitions[current.status] ?? [];
+  const [latitude, setLatitude] = useState("");
+  const [longitude, setLongitude] = useState("");
   const [status, setStatus] = useState(options[0]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   async function submit() {
+    const moving = current.status === "Dispatched";
+    const location = status === "Dispatched" && (latitude.trim() || longitude.trim())
+      ? { lat: Number(latitude), lng: Number(longitude) } : undefined;
+    if (location && (!latitude.trim() || !longitude.trim() ||
+        !(Math.abs(location.lat) <= 90 && Math.abs(location.lng) <= 180))) {
+      setError("Enter a valid latitude and longitude.");
+      return;
+    }
+    if (moving && status === "Dispatched" && !location) {
+      setError("Enter both coordinates to update the courier location.");
+      return;
+    }
+    if (status === "Cancelled" && !window.confirm("Cancel order #" + order.id + "?")) return;
     if (
-      status === "Dispatched" &&
+      status === "Dispatched" && !moving &&
       !window.confirm(
         "Dispatch order #" + order.id + " to " + order.address + "?",
       )
@@ -243,11 +264,11 @@ function Editor({
           eventId: crypto.randomUUID(),
           at: new Date().toISOString(),
           status,
-          ...(status === "Dispatched" ? { lat: 23.746, lng: 90.374 } : {}),
+          ...(location ?? (status === "Dispatched" ? { lat: 23.746, lng: 90.374 } : {})),
         };
         next = { ...order, history: [...order.history, update] };
         localStorage.setItem(
-          key,
+          orderKey(),
           JSON.stringify(orders.map((o) => (o.id === next.id ? next : o))),
         );
         announce(next);
@@ -257,9 +278,14 @@ function Editor({
           {
             method: "PATCH",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ status, previousEventId: current.eventId }),
+            body: JSON.stringify({ status, previousEventId: current.eventId, ...location }),
           },
         );
+        if (res.status === 409) {
+          window.dispatchEvent(new Event("reloadOrders"));
+          setError("Order changed. Check its latest status.");
+          return;
+        }
         if (!res.ok) throw Error();
         next = await res.json();
       }
@@ -279,16 +305,26 @@ function Editor({
         onChange={(e) => setStatus(e.target.value)}
       >
         {options.map((s) => (
-          <option key={s}>{s}</option>
+          <option key={s} value={s}>{s === current.status ? "Update location" : s}</option>
         ))}
       </select>
+      {status === "Dispatched" && <>
+        <label>Latitude
+          <input type="number" step="any" min="-90" max="90" value={latitude}
+            disabled={busy} onChange={e => setLatitude(e.target.value)} />
+        </label>
+        <label>Longitude
+          <input type="number" step="any" min="-180" max="180" value={longitude}
+            disabled={busy} onChange={e => setLongitude(e.target.value)} />
+        </label>
+      </>}
       <button disabled={busy} onClick={submit}>
         {busy ? "Saving…" : error ? "Retry" : "Save status"}
       </button>
       {error && <span role="alert">{error}</span>}
     </div>
   ) : (
-    <strong>Completed</strong>
+    <strong>{current.status}</strong>
   );
 }
 
@@ -349,7 +385,7 @@ export function Orders({ admin = false }: { admin?: boolean }) {
       </div>
       {admin && (
         <div className="delivery-actions">
-          {["All", ...stages].map((s) => (
+          {["All", ...stages, "Cancelled"].map((s) => (
             <button
               key={s}
               aria-pressed={s === filter}
@@ -419,8 +455,8 @@ export function Orders({ admin = false }: { admin?: boolean }) {
                 <section className="panel">
                   <h2>Order progress</h2>
                   <ol>
-                    {stages.map((s) => {
-                      const entry = o.history.find((e) => e.status === s);
+                    {(update.status === "Cancelled" ? o.history.map(e => e.status) : stages).map((s) => {
+                      const entry = [...o.history].reverse().find((e) => e.status === s);
                       return (
                         <li
                           key={s}
