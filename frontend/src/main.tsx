@@ -11,11 +11,11 @@ import { readCart } from "./memberApi";
 import type { Cart } from "./memberApi";
 import PantryPage from "./PantryPage";
 import ProfilePage from "./ProfilePage";
-import RecipeDemoPage from "./RecipeDemoPage";
 import { previewAccount, uiPreview } from "./uiPreview";
 import { HomePage, RecipeDetailPage, RecipeListPage } from "./recipePages";
 import "./styles.css";
 import { Orders, DeliveryFeed } from "./Orders";
+import CheckoutPage from "./CheckoutPage";
 
 function accountLink(path: "/login" | "/register", returnTo: string, registered = false) {
   const params = new URLSearchParams({ returnTo });
@@ -208,16 +208,13 @@ function App() {
     }
   }
 
-  const recipeDemo = <RecipeDemoPage signedIn={!!account} cart={cart.data} loadError={cart.error}
-    retry={cart.retry} onCart={saveCart} loginUrl={path => accountLink("/login", path)} />;
-
   return (
     <>
       <header className="site-header">
         <div className="header-content">
           <Link className="brand" to="/">Mepe Kena</Link>
           <nav className="site-nav" aria-label="Main navigation">
-            {!uiPreview && <NavLink to="/" end>Home</NavLink>}
+            <NavLink to="/" end>Home</NavLink>
             <NavLink to="/recipes">Recipes</NavLink>
             <NavLink to="/pantry">Pantry</NavLink>
             <NavLink to="/cart">Cart <span className="cart-count" aria-live="polite" aria-atomic="true">({cartCount})</span></NavLink>
@@ -260,11 +257,10 @@ function App() {
               <AccountForm key="login" mode="login" account={account} onSignIn={openSession} />} />
             <Route path="/register" element={
               <AccountForm key="register" mode="register" account={account} onSignIn={openSession} />} />
-            <Route path="/" element={uiPreview ? <Navigate to="/recipes" replace /> :
-              <HomePage account={account} loginLink={loginLink} />} />
-            <Route path="/recipes" element={uiPreview ? recipeDemo : <RecipeListPage />} />
-            <Route path="/recipes/:slug" element={uiPreview ? <Navigate to="/recipes" replace /> : <RecipeDetailPage />} />
-            <Route path="/cart-demo" element={recipeDemo} />
+            <Route path="/" element={<HomePage account={account} loginLink={loginLink} />} />
+            <Route path="/recipes" element={<RecipeListPage />} />
+            <Route path="/recipes/:slug" element={<RecipeDetailPage account={account} onCart={saveCart}
+              loginUrl={path => accountLink("/login", path)} />} />
             <Route path="/profile" element={<AccountRoute account={account}>
               {account && <ProfilePage key={account.id} account={account} onProfile={next => {
                 if (next.id === activeAccountId.current) openSession(next);
@@ -275,8 +271,7 @@ function App() {
               <CartPage cart={cart.data} loadError={cart.error} retry={cart.retry} onCart={saveCart} />
             </AccountRoute>} />
             <Route path="/checkout" element={<AccountRoute account={account}>
-              <LinkedPage title="Checkout" detail="Order placement will appear here when checkout is connected."
-                backTo="/cart" backLabel="Back to cart" />
+              <CheckoutPage cart={cart.data} loadError={cart.error} retry={cart.retry} onPlaced={cart.retry} />
             </AccountRoute>} />
             <Route path="/orders/:id?" element={<AccountRoute account={account}>
               <Orders />

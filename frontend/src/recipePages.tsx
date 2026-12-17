@@ -1,6 +1,9 @@
 import { useEffect, useState } from "react";
-import { Link, useParams, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { messageFor as accountMessage } from "./accountApi";
 import type { SessionAccount } from "./accountApi";
+import { addRecipeToCart } from "./memberApi";
+import type { Cart } from "./memberApi";
 import { DIETARY_TAGS, formatAmount, formatUnit, getRecipe, listRecipes, RecipeRequestError, tagLabel } from "./recipeApi";
 import type { DietaryTag, RecipeDetail, RecipeSummary } from "./recipeApi";
 
@@ -45,7 +48,6 @@ export function HomePage({ account, loginLink }: { account: SessionAccount | nul
         <div className="hero-actions">
           <Link className="button-link" to="/recipes">Browse recipes</Link>
           {!account && <Link className="button-link secondary" to={loginLink}>Sign in</Link>}
-          <Link className="button-link secondary" to="/cart-demo">Try the cart demo</Link>
         </div>
       </section>
 
@@ -136,12 +138,47 @@ export function RecipeListPage() {
 
 const SERVING_OPTIONS = [1, 2];
 
-export function RecipeDetailPage() {
+type CartNotice = { added: number; substituted: string[]; unavailable: string[] };
+
+export function RecipeDetailPage({ account, onCart, loginUrl }: {
+  account: SessionAccount | null;
+  onCart: (cart: Cart) => boolean;
+  loginUrl: (returnTo: string) => string;
+}) {
   const { slug = "" } = useParams();
   const [params, setParams] = useSearchParams();
+  const { pathname, search } = useLocation();
+  const navigate = useNavigate();
   const servings = SERVING_OPTIONS.includes(Number(params.get("servings"))) ? Number(params.get("servings")) : 1;
   const [recipe, setRecipe] = useState<RecipeDetail | null>();
   const [error, setError] = useState("");
+  const [adding, setAdding] = useState(false);
+  const [cartError, setCartError] = useState("");
+  const [notice, setNotice] = useState<CartNotice>();
+
+  /** Fills the cart for the chosen servings; with orderNow it goes straight to checkout. */
+  async function addToCart(orderNow: boolean) {
+    if (!account) {
+      navigate(loginUrl(pathname + search));
+      return;
+    }
+    setAdding(true);
+    setCartError("");
+    setNotice(undefined);
+    try {
+      const result = await addRecipeToCart(slug, servings);
+      if (!onCart(result.cart)) return;
+      if (orderNow && result.unavailable.length === 0) {
+        navigate("/checkout");
+        return;
+      }
+      setNotice({ added: result.cart.items.length, substituted: result.substituted, unavailable: result.unavailable });
+    } catch (failure) {
+      setCartError(accountMessage(failure));
+    } finally {
+      setAdding(false);
+    }
+  }
 
   useEffect(() => {
     const controller = new AbortController();
@@ -192,6 +229,27 @@ export function RecipeDetailPage() {
                 ))}
               </div>
             </div>
+            <div className="cart-actions">
+              <button type="button" disabled={adding} onClick={() => addToCart(false)}>
+                {adding ? "Adding…" : `Add to cart · ${servings} ${servings === 1 ? "serving" : "servings"}`}
+              </button>
+              <button type="button" className="secondary" disabled={adding} onClick={() => addToCart(true)}>
+                Order now
+              </button>
+            </div>
+            {!account && <p className="muted cart-hint">You'll be asked to sign in first.</p>}
+            {cartError && <p className="form-error" role="alert">{cartError}</p>}
+            {notice && (
+              <div className="cart-notice" role="status">
+                <p>Added {notice.added} {notice.added === 1 ? "item" : "items"} to your cart. It now holds this recipe only.</p>
+                {notice.substituted.length > 0 && <p className="muted">Out of stock, swapped: {notice.substituted.join(", ")}.</p>}
+                {notice.unavailable.length > 0 && <p className="muted">Not available right now: {notice.unavailable.join(", ")}.</p>}
+                <p className="cart-notice-links">
+                  <Link to="/cart">View cart</Link>
+                  <Link to="/checkout">Checkout</Link>
+                </p>
+              </div>
+            )}
             <ul className="ingredient-list">
               {recipe.ingredients.map((line) => (
                 <li key={line.name}>
