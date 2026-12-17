@@ -263,9 +263,7 @@ function App() {
             <Route path="/" element={uiPreview ? <Navigate to="/recipes" replace /> :
               <HomePage account={account} loginLink={loginLink} />} />
             <Route path="/recipes" element={uiPreview ? recipeDemo : <RecipeListPage />} />
-            <Route path="/recipes/:slug" element={uiPreview ? <Navigate to="/recipes" replace /> : <RecipeDetailPage
-              signedIn={!!account} loginLink={loginLink} cart={cart.data} onCart={saveCart}
-              cartError={cart.error} retry={cart.retry} />} />
+            <Route path="/recipes/:slug" element={uiPreview ? <Navigate to="/recipes" replace /> : <RecipeDetailPage />} />
             <Route path="/cart-demo" element={recipeDemo} />
             <Route path="/profile" element={<AccountRoute account={account}>
               {account && <ProfilePage key={account.id} account={account} onProfile={next => {

@@ -121,8 +121,3 @@ export async function removeCartItem(id: string): Promise<Cart> {
   if (uiPreview) return previewData.removeCartItem(id);
   return (await checked(await mutate(`${cart}/items/${id}`, "DELETE"), "Could not remove the item. Try again.")).json();
 }
-
-export async function buildCatalogCart(slug: string, servings: number): Promise<Cart> {
-  const response = await mutate(`${cart}/recipes/${encodeURIComponent(slug)}?servings=${servings}`, "PUT");
-  return (await checked(response, "Could not load this recipe into your cart. Try again.")).json();
-}
