@@ -325,3 +325,32 @@ main:has(.page) { padding-top: clamp(24px, 5vw, 48px); }
 @media (max-width: 760px) {
   .recipe-columns { grid-template-columns: 1fr; }
 }
+
+/* ======== Checkout (Member B) ======== */
+.checkout-layout { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr) minmax(280px, 380px); align-items: start; }
+.choice-list { display: grid; gap: 8px; }
+.choice {
+  display: flex; gap: 12px; align-items: flex-start; font-weight: 400;
+  padding: 12px; border: 1px solid var(--border); border-radius: 12px; cursor: pointer;
+}
+.choice:has(input:checked) { border-color: var(--teal); background: #eef6f4; }
+.choice input { width: auto; min-height: 0; margin-top: 4px; }
+.summary-lines { list-style: none; padding: 0; margin: 0 0 12px; }
+.summary-lines li, .summary-row { display: flex; justify-content: space-between; gap: 12px; }
+.summary-lines li { padding: 6px 0; border-bottom: 1px solid var(--border); font-size: .95rem; }
+.summary-row { margin: 8px 0; }
+.summary-total { font-size: 1.15rem; padding-top: 8px; border-top: 1px solid var(--border); }
+.checkout-summary button { width: 100%; margin-top: 8px; }
+@media (max-width: 760px) { .checkout-layout { grid-template-columns: 1fr; } }
+
+/* ======== Recipe -> cart (Member B) ======== */
+.cart-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.cart-actions button { flex: 1 1 auto; }
+.cart-actions button.secondary { background: #fff; color: var(--teal); border-color: var(--teal); }
+.cart-actions button.secondary:hover:not(:disabled) { background: #eef6f4; }
+.cart-hint { font-size: .9rem; margin-top: -4px; }
+.cart-notice { padding: 12px; margin-bottom: 12px; border-radius: 12px; background: #eef6f4; }
+.cart-notice p { margin: 0 0 6px; }
+.cart-notice-links { display: flex; gap: 16px; margin: 4px 0 0 !important; }
+.cart-notice-links a { color: var(--teal); font-weight: 650; }
+.pantry-note { padding: 10px 12px; border-radius: 10px; background: #fdf6e3; font-size: .9rem; }

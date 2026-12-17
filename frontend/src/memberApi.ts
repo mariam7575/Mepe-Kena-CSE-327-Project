@@ -105,10 +105,12 @@ export async function readCart(signal: AbortSignal) {
   return load<Cart>(cart, "Could not load your cart.", signal);
 }
 
-export async function buildDemoCart(servings: number): Promise<Cart> {
-  if (uiPreview) return previewData.buildDemoCart(servings);
-  return (await checked(await mutate(`${cart}/demo-recipe?servings=${servings}`, "PUT"),
-    "Could not load the recipe into your cart. Try again.")).json();
+export type RecipeCartResult = { cart: Cart; substituted: string[]; unavailable: string[] };
+
+/** Fills the cart with everything needed to cook a recipe for the given servings. */
+export async function addRecipeToCart(slug: string, servings: number): Promise<RecipeCartResult> {
+  return (await checked(await mutate(`${cart}/recipes/${encodeURIComponent(slug)}?servings=${servings}`, "PUT"),
+    "Could not add this recipe to your cart. Try again.")).json();
 }
 
 export async function saveCartQuantity(id: string, quantity: number): Promise<Cart> {

@@ -4,12 +4,9 @@ import java.math.BigDecimal;
 
 import com.mepekena.mepe_kena.account.SignedInAccount;
 import com.mepekena.mepe_kena.cart.CartFacade.CartSnapshot;
-import com.mepekena.mepe_kena.demo.ChickenCurry;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
-import jakarta.validation.constraints.Max;
-import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 
 import org.springframework.http.HttpStatus;
@@ -23,7 +20,6 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -43,15 +39,6 @@ class CartController {
     @PutMapping("/recipe")
     CartSnapshot build(@AuthenticationPrincipal SignedInAccount account, @Valid @RequestBody CartRecipe recipe) {
         return cart.build(account.id(), recipe);
-    }
-
-    @PutMapping("/demo-recipe")
-    CartSnapshot buildDemo(@AuthenticationPrincipal SignedInAccount account, @RequestParam @Min(1) @Max(100) int servings) {
-        var ingredients = ChickenCurry.INGREDIENTS.stream()
-                .map(ingredient -> new CartRecipe.Ingredient(ingredient.name(), BigDecimal.valueOf(ingredient.quantity()),
-                        ingredient.unit(), null))
-                .toList();
-        return cart.build(account.id(), new CartRecipe(ChickenCurry.NAME, ChickenCurry.BASE_SERVINGS, servings, ingredients));
     }
 
     @PatchMapping("/items/{id}")

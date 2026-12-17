@@ -6,10 +6,7 @@ import com.mepekena.mepe_kena.cart.CartItem;
 import com.mepekena.mepe_kena.store.Product;
 import org.springframework.stereotype.Component;
 
-/**
- * Strategy for packaged goods: round up to whole packets.
- * Example: 15 ml needed, 250 ml bottle -> buy 1 bottle.
- */
+
 @Component
 public class SmallestPacketStrategy implements PurchaseStrategy {
 
