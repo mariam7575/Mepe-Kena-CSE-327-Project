@@ -105,10 +105,31 @@ export async function readCart(signal: AbortSignal) {
   return load<Cart>(cart, "Could not load your cart.", signal);
 }
 
-export async function buildDemoCart(servings: number): Promise<Cart> {
-  if (uiPreview) return previewData.buildDemoCart(servings);
-  return (await checked(await mutate(`${cart}/demo-recipe?servings=${servings}`, "PUT"),
-    "Could not load the recipe into your cart. Try again.")).json();
+export type RecipeCartResult = { cart: Cart; substituted: string[]; declined: string[]; unavailable: string[] };
+
+/** An out-of-stock ingredient and the approved substitute the customer can accept or decline. */
+export type SubstituteOffer = {
+  ingredient: string;
+  substitute: string;
+  amount: number;
+  unit: string;
+  note: string;
+  usualPrice: number | null;
+  substitutePrice: number;
+  difference: number | null;
+};
+
+export async function listSubstitutes(slug: string, servings: number): Promise<SubstituteOffer[]> {
+  return (await checked(await fetch(`${cart}/recipes/${encodeURIComponent(slug)}/substitutes?servings=${servings}`),
+    "Could not check which ingredients are in stock. Try again.")).json();
+}
+
+/** Fills the cart with everything needed to cook a recipe; `accepted` lists the swaps the customer said yes to. */
+export async function addRecipeToCart(slug: string, servings: number, accepted: string[] = []): Promise<RecipeCartResult> {
+  const params = new URLSearchParams({ servings: String(servings) });
+  accepted.forEach((ingredient) => params.append("accept", ingredient));
+  return (await checked(await mutate(`${cart}/recipes/${encodeURIComponent(slug)}?${params}`, "PUT"),
+    "Could not add this recipe to your cart. Try again.")).json();
 }
 
 export async function saveCartQuantity(id: string, quantity: number): Promise<Cart> {

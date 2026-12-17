@@ -14,7 +14,7 @@ const addressFields = [
   { name: "postalCode", label: "Postal code (optional)", type: "text", autocomplete: "shipping postal-code", max: 20 },
 ] as const;
 
-function AddressForm({ address, onSave, onCancel }: {
+export function AddressForm({ address, onSave, onCancel }: {
   address?: Address;
   onSave: (fields: AddressFields, id?: string) => Promise<void>;
   onCancel: () => void;

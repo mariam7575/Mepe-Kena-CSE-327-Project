@@ -7,10 +7,7 @@ import com.mepekena.mepe_kena.cart.CartItem;
 import com.mepekena.mepe_kena.store.Product;
 import org.springframework.stereotype.Component;
 
-/**
- * Strategy for loose items (meat, vegetables, spices): buy exactly what the recipe needs.
- * Example: 200 g chicken at 32 Tk per 100 g -> 200 g for 64.00 Tk.
- */
+
 @Component
 public class ExactWeightStrategy implements PurchaseStrategy {
 

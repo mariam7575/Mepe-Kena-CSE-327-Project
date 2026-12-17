@@ -10,10 +10,12 @@ Use Node.js 22.12 or later.
 ```powershell
 cd frontend
 npm.cmd ci
-npm.cmd run dev
+npm.cmd run dev:preview
 ```
 
 Open `http://localhost:5173` to browse Recipes, Pantry, Cart, Orders, and Profile. The preview uses sample data in the current page and resets it on refresh.
+
+`npm.cmd run dev` (below) uses the real backend instead, so recipes can be added to the cart and ordered.
 
 ## Run the full app
 

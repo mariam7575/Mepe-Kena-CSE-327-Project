@@ -32,6 +32,12 @@ public class RecipeStep {
     protected RecipeStep() {
     }
 
+    public RecipeStep(Recipe recipe, int stepNumber, String instruction) {
+        this.recipe = recipe;
+        this.stepNumber = stepNumber;
+        this.instruction = instruction;
+    }
+
     public Long getId() {
         return id;
     }

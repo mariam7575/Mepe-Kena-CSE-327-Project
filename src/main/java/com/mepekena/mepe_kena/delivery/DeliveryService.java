@@ -52,7 +52,7 @@ class DeliveryService {
     private List<Order> read(String filter, Object... args) {
         String sql = """
                 SELECT o.id, o.delivery_address, o.total, o.created_at, o.updated_at, o.status,
-                       (SELECT MIN(i.product_name) FROM order_items i WHERE i.order_id=o.id) AS product,
+                       COALESCE(o.recipe_name, (SELECT MIN(i.product_name) FROM order_items i WHERE i.order_id=o.id)) AS product,
                        h.id AS event_id, h.status AS stage, h.changed_at, h.latitude, h.longitude
                 FROM orders o LEFT JOIN order_status_history h ON h.order_id=o.id
                 """ + filter + " ORDER BY o.id DESC, h.id";

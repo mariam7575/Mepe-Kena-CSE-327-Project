@@ -200,24 +200,41 @@ class AccountFlowTest {
                 .andExpect(jsonPath("$.subtotal").value(80.0));
 
         mvc.perform(mutation(delete("/api/pantry/items/{id}", oilId), owner)).andExpect(status().isNoContent());
-        MvcResult demo = mvc.perform(mutation(put("/api/cart/demo-recipe").param("servings", "4"), owner))
+        MvcResult dal = mvc.perform(mutation(put("/api/cart/recipes/red-masoor-dal").param("servings", "2"), owner))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.items.length()").value(3))
-                .andExpect(jsonPath("$.items[0].unit").value("pack"))
-                .andExpect(jsonPath("$.subtotal").value(266.0))
+                .andExpect(jsonPath("$.cart.recipeName").value("Red Masoor Dal"))
+                .andExpect(jsonPath("$.cart.servings").value(2))
+                .andExpect(jsonPath("$.cart.pantryExclusions[0]").value("salt"))
+                .andExpect(jsonPath("$.unavailable.length()").value(0))
                 .andReturn();
-        String oilLineId = stringId(demo, "$.items[0].id");
-        mvc.perform(json(mutation(patch("/api/cart/items/{id}", oilLineId), owner), """
+        java.util.List<String> packLines = JsonPath.read(dal.getResponse().getContentAsString(),
+                "$.cart.items[?(@.unit == 'pack')].id");
+        String packLineId = packLines.get(0);
+        mvc.perform(json(mutation(patch("/api/cart/items/{id}", packLineId), owner), """
                         {"quantity":1.5}
                         """)).andExpect(status().isBadRequest());
-        mvc.perform(json(mutation(patch("/api/cart/items/{id}", oilLineId), owner), """
+        mvc.perform(json(mutation(patch("/api/cart/items/{id}", packLineId), owner), """
                         {"quantity":2}
                         """))
+                .andExpect(status().isOk());
+        mvc.perform(mutation(put("/api/cart/recipes/red-masoor-dal").param("servings", "0"), owner))
+                .andExpect(status().isBadRequest());
+        mvc.perform(mutation(put("/api/cart/recipes/pizza"), owner)).andExpect(status().isNotFound());
+        mvc.perform(get("/api/cart/recipes/marry-me-chicken/substitutes").param("servings", "1").session(owner))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.subtotal").value(386.0));
-        mvc.perform(get("/api/cart").session(owner))
-                .andExpect(jsonPath("$.items.length()").value(3))
-                .andExpect(jsonPath("$.subtotal").value(386.0));
+                .andExpect(jsonPath("$[0].ingredient").value("heavy cream"))
+                .andExpect(jsonPath("$[0].substitute").value("cooking cream"))
+                .andExpect(jsonPath("$[0].usualPrice").value(260.0))
+                .andExpect(jsonPath("$[0].substitutePrice").value(180.0))
+                .andExpect(jsonPath("$[0].difference").value(-80.0));
+        mvc.perform(mutation(put("/api/cart/recipes/marry-me-chicken").param("servings", "1"), owner))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.substituted.length()").value(0))
+                .andExpect(jsonPath("$.declined[0]").value("heavy cream"));
+        mvc.perform(mutation(put("/api/cart/recipes/marry-me-chicken").param("servings", "1")
+                        .param("accept", "heavy cream"), owner))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.substituted[0]").value("heavy cream → cooking cream"));
     }
 
     private MockHttpSession signIn(String email) throws Exception {

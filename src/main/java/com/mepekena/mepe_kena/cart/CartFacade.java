@@ -3,6 +3,7 @@ package com.mepekena.mepe_kena.cart;
 import java.math.BigDecimal;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -48,12 +49,18 @@ class CartFacade {
 
     @Transactional
     CartSnapshot build(long userId, CartRecipe recipe) {
+        return build(userId, recipe, stores);
+    }
+
+    /** Same as above, but shops from the given stores (e.g. partner stores plus our own stock). */
+    @Transactional
+    CartSnapshot build(long userId, CartRecipe recipe, List<StoreGateway> sources) {
         accounts.lockUser(userId);
         Set<String> onHand = pantry.findAllByUserIdOrderByIngredient(userId).stream()
                 .map(PantryItem::ingredient).collect(Collectors.toSet());
         ShoppingPlan plan = ShoppingPlan.forRecipe(recipe, onHand);
         List<SavedCartItem> items = plan.quantities().entrySet().stream()
-                .map(entry -> quote(entry.getKey(), entry.getValue()))
+                .map(entry -> quote(sources, entry.getKey(), entry.getValue()))
                 .toList();
 
         Cart cart = carts.findByUserId(userId).orElseGet(() -> new Cart(userId));
@@ -85,8 +92,17 @@ class CartFacade {
         return CartSnapshot.from(cart);
     }
 
-    private SavedCartItem quote(ShoppingPlan.ShoppingIngredient ingredient, BigDecimal quantity) {
-        PurchaseOption best = stores.stream().flatMap(store -> store.search(ingredient.name()).stream())
+    /** Cheapest price for buying {@code quantity} of an ingredient from these stores, if any sells it. */
+    Optional<BigDecimal> price(List<StoreGateway> sources, String ingredient, String unit, BigDecimal quantity) {
+        try {
+            return Optional.of(quote(sources, new ShoppingPlan.ShoppingIngredient(ingredient, unit), quantity).lineTotal());
+        } catch (ProductUnavailable nothingSold) {
+            return Optional.empty();
+        }
+    }
+
+    private SavedCartItem quote(List<StoreGateway> sources, ShoppingPlan.ShoppingIngredient ingredient, BigDecimal quantity) {
+        PurchaseOption best = sources.stream().flatMap(store -> store.search(ingredient.name()).stream())
                 .filter(product -> product.unit().equals(ingredient.unit()))
                 .map(product -> {
                     PurchaseStrategy strategy = product.soldLoose() ? exactWeight : smallestPacket;
