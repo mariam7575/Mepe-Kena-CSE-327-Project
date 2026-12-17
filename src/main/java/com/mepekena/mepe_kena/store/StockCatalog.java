@@ -93,12 +93,10 @@ public class StockCatalog {
     public void take(String storeName, String productName, BigDecimal unitPrice, int units) {
         products.findByStore_NameAndNameAndActiveTrueAndStore_OnlineTrue(storeName, productName)
                 .filter(p -> p.getPrice().compareTo(unitPrice) == 0)
-                .flatMap(p -> inventory.findByProduct_Id(p.getId()))
-                .ifPresent(stock -> {
-                    if (!stock.hasAtLeast(units)) {
-                        throw new OutOfStock(productName, stock.getStockUnits());
+                .ifPresent(product -> {
+                    if (inventory.reserve(product.getId(), units) != 1) {
+                        throw new OutOfStock(productName, stockOf(product));
                     }
-                    stock.setStockUnits(stock.getStockUnits() - units);
                 });
     }
 

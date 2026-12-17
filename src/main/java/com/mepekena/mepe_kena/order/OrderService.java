@@ -1,6 +1,7 @@
 package com.mepekena.mepe_kena.order;
 
 import java.math.BigDecimal;
+import java.util.Comparator;
 import java.util.List;
 
 import com.mepekena.mepe_kena.account.AddressBook;
@@ -69,8 +70,11 @@ public class OrderService {
 
         // 2. Reserve the stock before taking any money. Fails (and rolls back) if someone else bought it first.
         try {
-            cart.lines().forEach(line ->
-                    stock.take(line.storeName(), line.productName(), line.unitPrice(), line.stockUnits()));
+            // Lock overlapping baskets in the same order, regardless of recipe line order.
+            cart.lines().stream()
+                    .sorted(Comparator.comparing(CartCheckout.Line::storeName)
+                            .thenComparing(CartCheckout.Line::productName))
+                    .forEach(line -> stock.take(line.storeName(), line.productName(), line.unitPrice(), line.stockUnits()));
         } catch (StockCatalog.OutOfStock soldOut) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, soldOut.getMessage() + " Remove it or refill your cart.");
         }
