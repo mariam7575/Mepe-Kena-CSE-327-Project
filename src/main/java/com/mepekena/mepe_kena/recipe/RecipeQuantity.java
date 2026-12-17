@@ -50,6 +50,17 @@ public class RecipeQuantity {
     protected RecipeQuantity() {
     }
 
+    public RecipeQuantity(Recipe recipe, Ingredient ingredient, BigDecimal quantity, String unit,
+                          String preparation, boolean optional, int sortOrder) {
+        this.recipe = recipe;
+        this.ingredient = ingredient;
+        this.quantity = quantity;
+        this.unit = unit;
+        this.preparation = preparation;
+        this.optional = optional;
+        this.sortOrder = sortOrder;
+    }
+
     /** The quantity needed for {@code servings} people, scaled from the base servings. */
     public BigDecimal quantityFor(int servings) {
         if (servings <= 0) {

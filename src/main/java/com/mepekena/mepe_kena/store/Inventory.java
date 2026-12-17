@@ -30,6 +30,11 @@ public class Inventory {
     protected Inventory() {
     }
 
+    public Inventory(StoreProduct product, int stockUnits) {
+        this.product = product;
+        setStockUnits(stockUnits);
+    }
+
     public boolean hasAtLeast(int units) {
         return stockUnits >= units;
     }

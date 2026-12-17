@@ -220,7 +220,19 @@ class AccountFlowTest {
         mvc.perform(mutation(put("/api/cart/recipes/red-masoor-dal").param("servings", "0"), owner))
                 .andExpect(status().isBadRequest());
         mvc.perform(mutation(put("/api/cart/recipes/pizza"), owner)).andExpect(status().isNotFound());
+        mvc.perform(get("/api/cart/recipes/marry-me-chicken/substitutes").param("servings", "1").session(owner))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].ingredient").value("heavy cream"))
+                .andExpect(jsonPath("$[0].substitute").value("cooking cream"))
+                .andExpect(jsonPath("$[0].usualPrice").value(260.0))
+                .andExpect(jsonPath("$[0].substitutePrice").value(180.0))
+                .andExpect(jsonPath("$[0].difference").value(-80.0));
         mvc.perform(mutation(put("/api/cart/recipes/marry-me-chicken").param("servings", "1"), owner))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.substituted.length()").value(0))
+                .andExpect(jsonPath("$.declined[0]").value("heavy cream"));
+        mvc.perform(mutation(put("/api/cart/recipes/marry-me-chicken").param("servings", "1")
+                        .param("accept", "heavy cream"), owner))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.substituted[0]").value("heavy cream → cooking cream"));
     }

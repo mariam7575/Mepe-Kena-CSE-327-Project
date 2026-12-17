@@ -69,6 +69,12 @@ class SavedCartItem {
         this.cart = cart;
     }
 
+    /** Checkout found a new price for the same product: keep the amount, update the money. */
+    void reprice(BigDecimal unitPrice, BigDecimal lineTotal) {
+        this.unitPrice = unitPrice;
+        this.lineTotal = lineTotal;
+    }
+
     void changeQuantity(BigDecimal quantity, BigDecimal lineTotal) {
         this.quantity = quantity;
         this.lineTotal = lineTotal;

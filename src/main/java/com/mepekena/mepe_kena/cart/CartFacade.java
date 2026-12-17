@@ -3,6 +3,7 @@ package com.mepekena.mepe_kena.cart;
 import java.math.BigDecimal;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -89,6 +90,15 @@ class CartFacade {
         Cart cart = requiredCart(userId);
         cart.remove(cart.findItem(itemId).orElseThrow(CartFacade::itemNotFound));
         return CartSnapshot.from(cart);
+    }
+
+    /** Cheapest price for buying {@code quantity} of an ingredient from these stores, if any sells it. */
+    Optional<BigDecimal> price(List<StoreGateway> sources, String ingredient, String unit, BigDecimal quantity) {
+        try {
+            return Optional.of(quote(sources, new ShoppingPlan.ShoppingIngredient(ingredient, unit), quantity).lineTotal());
+        } catch (ProductUnavailable nothingSold) {
+            return Optional.empty();
+        }
     }
 
     private SavedCartItem quote(List<StoreGateway> sources, ShoppingPlan.ShoppingIngredient ingredient, BigDecimal quantity) {

@@ -47,7 +47,7 @@ public class ShoppingList {
         return toRetailAmount(ingredient, quantity.quantityFor(servings), quantity.getUnit())
                 .map(amount -> new Need(ingredient.getName(), amount, ingredient.getRetailUnit(),
                         substitutions.findByIngredient_Name(ingredient.getName()).stream()
-                                .map(s -> new Alternative(s.getSubstitute().getName(), s.getRatio()))
+                                .map(s -> new Alternative(s.getSubstitute().getName(), s.getRatio(), s.getNote()))
                                 .toList()));
     }
 
@@ -83,6 +83,7 @@ public class ShoppingList {
     public record Need(String ingredient, BigDecimal quantity, String unit, List<Alternative> alternatives) {
     }
 
-    public record Alternative(String ingredient, BigDecimal ratio) {
+    /** {@code ratio}: amount of substitute per 1 unit of the original. {@code note}: cooking tip shown to the customer. */
+    public record Alternative(String ingredient, BigDecimal ratio, String note) {
     }
 }

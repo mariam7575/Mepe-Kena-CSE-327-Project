@@ -36,6 +36,19 @@ class RecipeControllerTest {
     }
 
     @Test
+    void filtersByCuisineAndListsCuisines() throws Exception {
+        mvc.perform(get("/api/recipes/cuisines"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(3)))
+                .andExpect(jsonPath("$[0]").value("Bangladeshi"));
+        mvc.perform(get("/api/recipes").param("cuisine", "bangladeshi"))
+                .andExpect(jsonPath("$", hasSize(2)));
+        mvc.perform(get("/api/recipes").param("cuisine", "Bangladeshi").param("tag", "VEGETARIAN"))
+                .andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$[0].slug").value("palong-shak"));
+    }
+
+    @Test
     void scalesARecipeToTwoServings() throws Exception {
         mvc.perform(get("/api/recipes/beef-bhuna").param("servings", "2"))
                 .andExpect(status().isOk())

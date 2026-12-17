@@ -16,6 +16,7 @@ import { HomePage, RecipeDetailPage, RecipeListPage } from "./recipePages";
 import "./styles.css";
 import { Orders, DeliveryFeed } from "./Orders";
 import CheckoutPage from "./CheckoutPage";
+import AdminCatalogPage from "./AdminCatalogPage";
 
 function accountLink(path: "/login" | "/register", returnTo: string, registered = false) {
   const params = new URLSearchParams({ returnTo });
@@ -220,7 +221,8 @@ function App() {
             <NavLink to="/cart">Cart <span className="cart-count" aria-live="polite" aria-atomic="true">({cartCount})</span></NavLink>
             <NavLink to="/orders">Orders</NavLink>
             <NavLink to="/profile">Profile</NavLink>
-            {account?.role === "ADMIN" && <NavLink to="/admin">Admin</NavLink>}
+            {account?.role === "ADMIN" && <NavLink to="/admin" end>Admin</NavLink>}
+            {account?.role === "ADMIN" && <NavLink to="/admin/catalog">Catalog</NavLink>}
           </nav>
           {uiPreview && account?.id === "preview" && <button className="sign-out" onClick={() => {
             const admin = account.role !== "ADMIN";
@@ -278,6 +280,9 @@ function App() {
             </AccountRoute>} />
             <Route path="/admin" element={<AccountRoute account={account} adminOnly>
               <Orders admin />
+            </AccountRoute>} />
+            <Route path="/admin/catalog" element={<AccountRoute account={account} adminOnly>
+              <AdminCatalogPage />
             </AccountRoute>} />
             <Route path="*" element={<LinkedPage title="Page not found" detail="Check the address or return to Recipes." />} />
           </Routes>

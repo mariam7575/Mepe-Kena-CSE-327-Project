@@ -84,6 +84,17 @@ public class Recipe {
         this.baseServings = baseServings;
     }
 
+    /** Admin edit: changes everything except the slug (the slug is the recipe's address). */
+    public void update(String title, String cuisine, String description,
+                       int prepMinutes, int cookMinutes, int baseServings) {
+        this.title = title;
+        this.cuisine = cuisine;
+        this.description = description;
+        this.prepMinutes = prepMinutes;
+        this.cookMinutes = cookMinutes;
+        this.baseServings = baseServings;
+    }
+
     public Long getId() {
         return id;
     }
