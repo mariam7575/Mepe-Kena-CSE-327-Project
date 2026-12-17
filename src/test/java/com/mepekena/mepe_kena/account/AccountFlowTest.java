@@ -220,6 +220,21 @@ class AccountFlowTest {
                 .andExpect(jsonPath("$.subtotal").value(386.0));
     }
 
+    @Test
+    void catalogCartScalesOnceAndPreservesPreviousCartOnStockFailure() throws Exception {
+        var user = signIn("catalog@example.org");
+        mvc.perform(json(mutation(post("/api/pantry/items"), user), "{\"ingredient\":\"onion\"}"))
+                .andExpect(status().is2xxSuccessful());
+        mvc.perform(mutation(put("/api/cart/recipes/palong-shak").param("servings", "2"), user))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.pantryExclusions[0]").value("onion"))
+                .andExpect(jsonPath("$.items[?(@.ingredient == 'spinach')].quantity").value(org.hamcrest.Matchers.contains(300.0)))
+                .andExpect(jsonPath("$.items[?(@.ingredient == 'garlic')].quantity").value(org.hamcrest.Matchers.contains(20.0)));
+        mvc.perform(mutation(put("/api/cart/recipes/marry-me-chicken").param("servings", "1"), user))
+                .andExpect(status().is(422));
+        mvc.perform(get("/api/cart").session(user)).andExpect(jsonPath("$.recipeName").value("Palong Shak"));
+    }
+
     private MockHttpSession signIn(String email) throws Exception {
         String password = "cart and profile test password";
         MvcResult csrfResponse = mvc.perform(get("/api/auth/csrf")).andReturn();

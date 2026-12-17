@@ -1,5 +1,8 @@
+import { buildCatalogCart, type Cart } from "./memberApi";
+import { messageFor as cartMessage } from "./accountApi";
+import { LoadNotice } from "./loadState";
 import { useEffect, useState } from "react";
-import { Link, useParams, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import type { SessionAccount } from "./accountApi";
 import { DIETARY_TAGS, formatAmount, formatUnit, getRecipe, listRecipes, RecipeRequestError, tagLabel } from "./recipeApi";
 import type { DietaryTag, RecipeDetail, RecipeSummary } from "./recipeApi";
@@ -136,7 +139,17 @@ export function RecipeListPage() {
 
 const SERVING_OPTIONS = [1, 2];
 
-export function RecipeDetailPage() {
+export function RecipeDetailPage({ signedIn, loginLink, cart, onCart, cartError, retry }: {
+  signedIn: boolean;
+  loginLink: string;
+  cart?: Cart;
+  onCart: (next: Cart) => boolean;
+  cartError: string;
+  retry: () => void;
+}) {
+  const navigate = useNavigate();
+  const [saving, setSaving] = useState(false);
+  const [failure, setFailure] = useState("");
   const { slug = "" } = useParams();
   const [params, setParams] = useSearchParams();
   const servings = SERVING_OPTIONS.includes(Number(params.get("servings"))) ? Number(params.get("servings")) : 1;
@@ -146,11 +159,28 @@ export function RecipeDetailPage() {
   useEffect(() => {
     const controller = new AbortController();
     setError("");
-    getRecipe(slug, servings, controller.signal).then(setRecipe).catch((failure: unknown) => {
+    setFailure("");
+    setRecipe(undefined);
+    getRecipe(slug, servings, controller.signal).then(next => {
+      if (!controller.signal.aborted) setRecipe(next);
+    }).catch((failure: unknown) => {
       if (!controller.signal.aborted) setError(messageFor(failure));
     });
     return () => controller.abort();
   }, [slug, servings]);
+
+  async function addRecipe() {
+    if (cart?.items.length && !window.confirm("Replace your current cart with this recipe?")) return;
+    setSaving(true);
+    setFailure("");
+    try {
+      if (onCart(await buildCatalogCart(slug, servings))) navigate("/cart");
+    } catch (error) {
+      setFailure(cartMessage(error));
+    } finally {
+      setSaving(false);
+    }
+  }
 
   if (error) return <div className="page"><p className="form-error" role="alert">{error}</p></div>;
   if (recipe === undefined) return <div className="page"><p role="status">Loading recipe…</p></div>;
@@ -185,7 +215,7 @@ export function RecipeDetailPage() {
               <h2 id="ingredients-title">Ingredients</h2>
               <div className="segmented" role="group" aria-label="Servings">
                 {SERVING_OPTIONS.map((option) => (
-                  <button key={option} className={servings === option ? "active" : ""} aria-pressed={servings === option}
+                  <button disabled={saving} key={option} className={servings === option ? "active" : ""} aria-pressed={servings === option}
                           onClick={() => setParams({ servings: String(option) }, { replace: true })}>
                     {option} {option === 1 ? "serving" : "servings"}
                   </button>
@@ -204,6 +234,13 @@ export function RecipeDetailPage() {
                 </li>
               ))}
             </ul>
+            <p>Optional ingredients, water and items in your pantry are excluded.</p>
+            {!signedIn ? <Link className="button-link" to={loginLink}>Sign in to add to cart</Link>
+              : !cart ? <LoadNotice error={cartError} retry={retry}>Loading cart…</LoadNotice>
+              : <button disabled={saving || recipe.servings !== servings || recipe.slug !== slug} onClick={addRecipe}>
+                  {saving ? "Checking stock…" : failure ? "Retry" : cart.items.length ? "Replace cart" : "Add to cart"}
+                </button>}
+            {failure && <p className="form-error" role="alert">{failure}</p>}
           </section>
 
           <section aria-labelledby="steps-title">

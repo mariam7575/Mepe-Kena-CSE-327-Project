@@ -24,6 +24,7 @@ import org.springframework.web.server.ResponseStatusException;
  */
 @Service
 class CartFacade {
+    private final RecipeCatalogCart catalog;
     private final AccountService accounts;
     private final CartRepository carts;
     private final PantryRepository pantry;
@@ -31,8 +32,9 @@ class CartFacade {
     private final ExactWeightStrategy exactWeight;
     private final SmallestPacketStrategy smallestPacket;
 
-    CartFacade(AccountService accounts, CartRepository carts, PantryRepository pantry,
+    CartFacade(RecipeCatalogCart catalog, AccountService accounts, CartRepository carts, PantryRepository pantry,
                List<StoreGateway> stores, ExactWeightStrategy exactWeight, SmallestPacketStrategy smallestPacket) {
+        this.catalog = catalog;
         this.accounts = accounts;
         this.carts = carts;
         this.pantry = pantry;
@@ -48,12 +50,21 @@ class CartFacade {
 
     @Transactional
     CartSnapshot build(long userId, CartRecipe recipe) {
+        return build(userId, recipe, false);
+    }
+
+    @Transactional
+    CartSnapshot buildFromCatalog(long userId, String slug, int servings) {
+        return build(userId, catalog.load(slug, servings), true);
+    }
+
+    private CartSnapshot build(long userId, CartRecipe recipe, boolean fromCatalog) {
         accounts.lockUser(userId);
         Set<String> onHand = pantry.findAllByUserIdOrderByIngredient(userId).stream()
                 .map(PantryItem::ingredient).collect(Collectors.toSet());
         ShoppingPlan plan = ShoppingPlan.forRecipe(recipe, onHand);
         List<SavedCartItem> items = plan.quantities().entrySet().stream()
-                .map(entry -> quote(entry.getKey(), entry.getValue()))
+                .map(entry -> quote(entry.getKey(), entry.getValue(), fromCatalog))
                 .toList();
 
         Cart cart = carts.findByUserId(userId).orElseGet(() -> new Cart(userId));
@@ -85,8 +96,10 @@ class CartFacade {
         return CartSnapshot.from(cart);
     }
 
-    private SavedCartItem quote(ShoppingPlan.ShoppingIngredient ingredient, BigDecimal quantity) {
-        PurchaseOption best = stores.stream().flatMap(store -> store.search(ingredient.name()).stream())
+    private SavedCartItem quote(ShoppingPlan.ShoppingIngredient ingredient, BigDecimal quantity, boolean fromCatalog) {
+        var candidates = fromCatalog ? catalog.available(ingredient.name(), quantity)
+                : stores.stream().flatMap(store -> store.search(ingredient.name()).stream());
+        PurchaseOption best = candidates
                 .filter(product -> product.unit().equals(ingredient.unit()))
                 .map(product -> {
                     PurchaseStrategy strategy = product.soldLoose() ? exactWeight : smallestPacket;

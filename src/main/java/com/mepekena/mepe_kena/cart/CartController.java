@@ -45,6 +45,12 @@ class CartController {
         return cart.build(account.id(), recipe);
     }
 
+    @PutMapping("/recipes/{slug}")
+    CartSnapshot catalog(@AuthenticationPrincipal SignedInAccount account, @PathVariable String slug,
+                         @RequestParam @Min(1) @Max(10) int servings) {
+        return cart.buildFromCatalog(account.id(), slug, servings);
+    }
+
     @PutMapping("/demo-recipe")
     CartSnapshot buildDemo(@AuthenticationPrincipal SignedInAccount account, @RequestParam @Min(1) @Max(100) int servings) {
         var ingredients = ChickenCurry.INGREDIENTS.stream()
