@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
-import type { FormEvent } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { csrfRequest, messageFor } from "./accountApi";
 import { LoadNotice } from "./loadState";
-import { listAddresses } from "./memberApi";
-import type { Address, Cart } from "./memberApi";
+import { listAddresses, saveAddress } from "./memberApi";
+import type { Address, AddressFields, Cart } from "./memberApi";
+import { AddressForm } from "./ProfilePage";
 import { uiPreview } from "./uiPreview";
 
 type PaymentMethod = "BKASH" | "CARD" | "CASH_ON_DELIVERY";
@@ -18,7 +18,18 @@ const PAYMENT_OPTIONS: { value: PaymentMethod; label: string; hint: string }[] =
 const DELIVERY_FEE = 50;
 const money = new Intl.NumberFormat("en-BD", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-type PlacedOrder = { id: string };
+type PlacedOrder = {
+  id: string;
+  recipe: string;
+  subtotal: number;
+  deliveryFee: number;
+  total: number;
+  paymentMethod: PaymentMethod;
+  paymentStatus: string;
+};
+
+/** 409 = the server rechecked prices/stock and updated the cart: the customer must look again. */
+class CartChanged extends Error {}
 
 async function placeOrder(addressId: string, paymentMethod: PaymentMethod): Promise<PlacedOrder> {
   const response = await csrfRequest("/api/checkout", {
@@ -28,9 +39,40 @@ async function placeOrder(addressId: string, paymentMethod: PaymentMethod): Prom
   });
   if (!response.ok) {
     const problem = await response.json().catch(() => null) as { detail?: string } | null;
-    throw new Error(problem?.detail ?? "Could not place your order. Try again.");
+    const message = problem?.detail ?? "Could not place your order. Try again.";
+    throw response.status === 409 ? new CartChanged(message) : new Error(message);
   }
   return response.json();
+}
+
+function addressLine(address: Address) {
+  return `${address.streetAddress}, ${address.city}${address.postalCode ? " " + address.postalCode : ""}`;
+}
+
+/** Shown after the order is placed: the order number, what was paid and where to track it. */
+function OrderPlaced({ order, address, leftovers }: { order: PlacedOrder; address?: Address; leftovers: string[] }) {
+  const payment = PAYMENT_OPTIONS.find((option) => option.value === order.paymentMethod)?.label ?? order.paymentMethod;
+  return (
+    <div className="feature-page">
+      <section className="panel order-placed" aria-labelledby="placed-title">
+        <p className="eyebrow">Order confirmed</p>
+        <h1 id="placed-title">Thank you! Order #{order.id} is placed.</h1>
+        <p>We've sent the ingredients for <strong>{order.recipe}</strong> to the shops. You can follow every step on the tracking page.</p>
+        <dl className="placed-facts">
+          <div><dt>Total</dt><dd>{money.format(order.total)} Tk</dd></div>
+          <div><dt>Payment</dt><dd>{payment} · {order.paymentStatus.toLowerCase()}</dd></div>
+          {address && <div><dt>Delivering to</dt><dd>{address.recipientName}, {addressLine(address)}</dd></div>}
+        </dl>
+        {leftovers.length > 0 && (
+          <p className="pantry-note">Once it's delivered, these go into your Pantry: {leftovers.join(", ")}.</p>
+        )}
+        <div className="actions">
+          <Link className="button-link" to={`/orders/${order.id}`}>Track this order</Link>
+          <Link className="button-link secondary" to="/recipes">Cook something else</Link>
+        </div>
+      </section>
+    </div>
+  );
 }
 
 export default function CheckoutPage({ cart, loadError, retry, onPlaced }: {
@@ -39,13 +81,15 @@ export default function CheckoutPage({ cart, loadError, retry, onPlaced }: {
   retry: () => void;
   onPlaced: () => void;
 }) {
-  const navigate = useNavigate();
   const [addresses, setAddresses] = useState<Address[]>();
   const [addressError, setAddressError] = useState("");
   const [addressId, setAddressId] = useState("");
+  const [editing, setEditing] = useState<"new" | string | null>(null);
   const [payment, setPayment] = useState<PaymentMethod>("CASH_ON_DELIVERY");
+  const [reviewing, setReviewing] = useState(false);
   const [placing, setPlacing] = useState(false);
   const [error, setError] = useState("");
+  const [placed, setPlaced] = useState<{ order: PlacedOrder; address?: Address; leftovers: string[] }>();
 
   useEffect(() => {
     if (uiPreview) return;
@@ -53,11 +97,14 @@ export default function CheckoutPage({ cart, loadError, retry, onPlaced }: {
     listAddresses(controller.signal).then((list) => {
       setAddresses(list);
       if (list.length) setAddressId(list[0].id);
+      else setEditing("new");
     }).catch((failure: unknown) => {
       if (!controller.signal.aborted) setAddressError(messageFor(failure));
     });
     return () => controller.abort();
   }, []);
+
+  if (placed) return <OrderPlaced {...placed} />;
 
   if (uiPreview) {
     return (
@@ -80,6 +127,7 @@ export default function CheckoutPage({ cart, loadError, retry, onPlaced }: {
       <div className="feature-page">
         <h1>Checkout</h1>
         <section className="panel">
+          {error && <p className="form-error" role="alert">{error}</p>}
           <p>Your cart is empty.</p>
           <Link className="text-link" to="/recipes">Browse recipes</Link>
         </section>
@@ -87,53 +135,79 @@ export default function CheckoutPage({ cart, loadError, retry, onPlaced }: {
     );
   }
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  const total = cart.subtotal + DELIVERY_FEE;
+  const leftovers = [...new Set(cart.items.filter((item) => !item.soldLoose).map((item) => item.ingredient))];
+  const chosenAddress = addresses?.find((address) => address.id === addressId);
+  const paymentLabel = PAYMENT_OPTIONS.find((option) => option.value === payment)?.label;
+
+  /** Saves a new or edited address and selects it for this order. */
+  async function storeAddress(fields: AddressFields, id?: string) {
+    const saved = await saveAddress(fields, id);
+    setAddresses((list = []) => id ? list.map((address) => address.id === id ? saved : address) : [...list, saved]);
+    setAddressId(saved.id);
+    setEditing(null);
+  }
+
+  async function confirm() {
     setPlacing(true);
     setError("");
     try {
       const order = await placeOrder(addressId, payment);
+      setPlaced({ order, address: chosenAddress, leftovers });
       onPlaced();
-      navigate(`/orders/${order.id}`, { replace: true });
     } catch (failure) {
+      if (failure instanceof CartChanged) retry();   // reload the cart to show the new prices and items
       setError(failure instanceof Error ? failure.message : "Could not place your order. Try again.");
+      setReviewing(false);
+    } finally {
       setPlacing(false);
     }
   }
-
-  const total = cart.subtotal + DELIVERY_FEE;
-  const leftovers = [...new Set(cart.items.filter((item) => !item.soldLoose).map((item) => item.ingredient))];
 
   return (
     <div className="feature-page">
       <Link className="text-link" to="/cart">← Back to cart</Link>
       <h1>Checkout</h1>
-      <form className="checkout-layout" onSubmit={submit}>
+      <div className="checkout-layout">
         <div>
           <section className="panel" aria-labelledby="address-title">
-            <h2 id="address-title">Delivery address</h2>
+            <div className="section-heading">
+              <h2 id="address-title">Delivery address</h2>
+              {addresses && editing === null && (
+                <button type="button" className="secondary-button" onClick={() => setEditing("new")}>Add a new address</button>
+              )}
+            </div>
             {addressError && <p className="form-error" role="alert">{addressError}</p>}
             {!addressError && addresses === undefined && <p role="status">Loading addresses…</p>}
-            {addresses?.length === 0 && (
-              <p>You have no saved addresses yet. <Link className="text-link" to="/profile">Add one in your profile</Link>.</p>
+            {editing === "new" && (
+              <>
+                {addresses?.length === 0 && <p>Where should we deliver? Add an address to continue.</p>}
+                <AddressForm onSave={storeAddress} onCancel={() => setEditing(null)} />
+              </>
             )}
-            <div className="choice-list">
-              {addresses?.map((address) => (
-                <label key={address.id} className="choice">
-                  <input type="radio" name="address" value={address.id} checked={addressId === address.id}
-                         onChange={() => setAddressId(address.id)} />
-                  <span>
-                    <strong>{address.recipientName}</strong> · {address.phoneNumber}<br />
-                    <span className="muted">{address.streetAddress}, {address.city} {address.postalCode ?? ""}</span>
-                  </span>
-                </label>
+            <div className="choice-list" role="radiogroup" aria-labelledby="address-title">
+              {addresses?.map((address) => editing === address.id ? (
+                <AddressForm key={address.id} address={address} onSave={storeAddress} onCancel={() => setEditing(null)} />
+              ) : (
+                <div key={address.id} className="address-choice">
+                  <label className="choice">
+                    <input type="radio" name="address" value={address.id} checked={addressId === address.id}
+                           onChange={() => setAddressId(address.id)} />
+                    <span>
+                      <strong>{address.recipientName}</strong> · {address.phoneNumber}<br />
+                      <span className="muted">{addressLine(address)}</span>
+                    </span>
+                  </label>
+                  <button type="button" className="secondary-button" onClick={() => setEditing(address.id)}
+                          aria-label={`Edit address: ${address.recipientName}, ${address.streetAddress}`}>Edit</button>
+                </div>
               ))}
             </div>
           </section>
 
           <section className="panel" aria-labelledby="payment-title">
             <h2 id="payment-title">Payment</h2>
-            <div className="choice-list">
+            <div className="choice-list" role="radiogroup" aria-labelledby="payment-title">
               {PAYMENT_OPTIONS.map((option) => (
                 <label key={option.value} className="choice">
                   <input type="radio" name="payment" value={option.value} checked={payment === option.value}
@@ -165,11 +239,29 @@ export default function CheckoutPage({ cart, loadError, retry, onPlaced }: {
             </p>
           )}
           {error && <p className="form-error" role="alert">{error}</p>}
-          <button type="submit" disabled={placing || !addressId}>
-            {placing ? "Placing order…" : "Place order"}
-          </button>
+
+          {reviewing ? (
+            <div className="confirm-box" role="group" aria-labelledby="confirm-title">
+              <h3 id="confirm-title">Confirm your order</h3>
+              <p>
+                {cart.items.length} {cart.items.length === 1 ? "item" : "items"} for <strong>{money.format(total)} Tk</strong>,
+                paid by {paymentLabel}.
+              </p>
+              {chosenAddress && <p className="muted">Delivering to {chosenAddress.recipientName}, {addressLine(chosenAddress)}.</p>}
+              <p className="muted">Prices and stock are checked again when you confirm.</p>
+              <button type="button" onClick={confirm} disabled={placing}>
+                {placing ? "Placing order…" : "Confirm and place order"}
+              </button>
+              <button type="button" className="secondary-button" onClick={() => setReviewing(false)} disabled={placing}>
+                Go back
+              </button>
+            </div>
+          ) : (
+            <button type="button" disabled={!addressId || editing !== null}
+                    onClick={() => { setError(""); setReviewing(true); }}>Review order</button>
+          )}
         </section>
-      </form>
+      </div>
     </div>
   );
 }

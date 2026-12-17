@@ -36,12 +36,21 @@ export type RecipeDetail = {
 
 export class RecipeRequestError extends Error {}
 
-export async function listRecipes(query: string, tag: DietaryTag | null, signal?: AbortSignal): Promise<RecipeSummary[]> {
+export async function listRecipes(query: string, tag: DietaryTag | null, cuisine: string | null,
+                                  signal?: AbortSignal): Promise<RecipeSummary[]> {
   const params = new URLSearchParams();
   if (query.trim()) params.set("q", query.trim());
   if (tag) params.set("tag", tag);
+  if (cuisine) params.set("cuisine", cuisine);
   const response = await fetch(`/api/recipes?${params}`, { signal });
   if (!response.ok) throw new RecipeRequestError("Could not load recipes. Try again.");
+  return response.json();
+}
+
+/** Every cuisine that has a recipe, for the cuisine filter. */
+export async function listCuisines(signal?: AbortSignal): Promise<string[]> {
+  const response = await fetch("/api/recipes/cuisines", { signal });
+  if (!response.ok) throw new RecipeRequestError("Could not load cuisines.");
   return response.json();
 }
 

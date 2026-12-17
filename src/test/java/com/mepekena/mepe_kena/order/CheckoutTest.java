@@ -70,6 +70,55 @@ class CheckoutTest {
     }
 
     @Test
+    void takesTheBoughtUnitsOutOfStock() {
+        int before = stockOf("Red Masoor Dal 500g");
+        orders.placeOrder(userId, addressId, PaymentType.CASH_ON_DELIVERY);
+        assertThat(stockOf("Red Masoor Dal 500g")).isEqualTo(before - 1);
+    }
+
+    @Test
+    void aChangedPriceUpdatesTheCartAndStopsCheckoutOnce() {
+        // The cart was filled when the dal cost 70 Tk; today it costs 75 Tk.
+        jdbc.update("UPDATE cart_items SET unit_price = 70.00, line_total = 70.00 WHERE product_name = 'Red Masoor Dal 500g' "
+                + "AND cart_id = (SELECT id FROM carts WHERE user_id = ?)", userId);
+
+        assertThatThrownBy(() -> orders.placeOrder(userId, addressId, PaymentType.CASH_ON_DELIVERY))
+                .isInstanceOfSatisfying(ResponseStatusException.class, e -> {
+                    assertThat(e.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+                    assertThat(e.getReason()).contains("Red Masoor Dal 500g now costs 75.00 Tk (was 70.00 Tk).");
+                });
+        // The new price was saved, so the second try goes through at the right total.
+        assertThat(jdbc.queryForObject("SELECT line_total FROM cart_items WHERE product_name = 'Red Masoor Dal 500g' "
+                + "AND cart_id = (SELECT id FROM carts WHERE user_id = ?)", java.math.BigDecimal.class, userId))
+                .isEqualByComparingTo("75.00");
+        assertThat(orders.placeOrder(userId, addressId, PaymentType.CASH_ON_DELIVERY).total()).isEqualByComparingTo("130.40");
+    }
+
+    @Test
+    void aSoldOutProductIsRemovedFromTheCart() {
+        setStock("Red Masoor Dal 500g", 0);
+        try {
+            assertThatThrownBy(() -> orders.placeOrder(userId, addressId, PaymentType.BKASH))
+                    .isInstanceOfSatisfying(ResponseStatusException.class,
+                            e -> assertThat(e.getReason()).contains("Red Masoor Dal 500g is out of stock and was removed."));
+            assertThat(jdbc.queryForList("SELECT product_name FROM cart_items c JOIN carts k ON k.id = c.cart_id "
+                    + "WHERE k.user_id = ?", String.class, userId)).containsExactly("Onion (loose)");
+        } finally {
+            setStock("Red Masoor Dal 500g", 40);
+        }
+    }
+
+    private int stockOf(String product) {
+        return jdbc.queryForObject("SELECT stock_units FROM inventory "
+                + "WHERE product_id = (SELECT id FROM products WHERE name = ?)", Integer.class, product);
+    }
+
+    private void setStock(String product, int units) {
+        jdbc.update("UPDATE inventory SET stock_units = ? "
+                + "WHERE product_id = (SELECT id FROM products WHERE name = ?)", units, product);
+    }
+
+    @Test
     void refusesEmptyCartsAndOtherPeoplesAddresses() {
         orders.placeOrder(userId, addressId, PaymentType.BKASH);
 

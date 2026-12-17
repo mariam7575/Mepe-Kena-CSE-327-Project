@@ -60,6 +60,17 @@ public class Ingredient {
         this.retailUnit = retailUnit;
     }
 
+    /** Admin edit: everything except the name, which recipes, products and pantries refer to. */
+    public void update(IngredientCategory category, PurchaseType purchaseType, String retailUnit,
+                       BigDecimal gramsPerTsp, BigDecimal gramsPerPiece, boolean commonStaple) {
+        this.category = category;
+        this.purchaseType = purchaseType;
+        this.retailUnit = retailUnit;
+        this.gramsPerTsp = gramsPerTsp;
+        this.gramsPerPiece = gramsPerPiece;
+        this.commonStaple = commonStaple;
+    }
+
     public Long getId() {
         return id;
     }

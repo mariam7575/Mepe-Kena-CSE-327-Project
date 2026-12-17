@@ -54,6 +54,22 @@ public class StoreProduct {
     protected StoreProduct() {
     }
 
+    public StoreProduct(Store store, Ingredient ingredient) {
+        this.store = store;
+        this.ingredient = ingredient;
+    }
+
+    /** Admin edit of what is sold and for how much. */
+    public void update(String name, BigDecimal packSize, String packUnit, BigDecimal price,
+                       boolean soldLoose, boolean active) {
+        this.name = name;
+        this.packSize = packSize;
+        this.packUnit = packUnit;
+        this.price = price;
+        this.soldLoose = soldLoose;
+        this.active = active;
+    }
+
     /** Converts to the standard Product used by the purchase strategies. */
     public Product toProduct() {
         return new Product(store.getName(), name, ingredient.getName(),

@@ -23,15 +23,22 @@ public class RecipeService {
         this.recipes = recipes;
     }
 
-    /** All recipes, optionally filtered by a search word and/or a dietary tag. */
-    public List<RecipeSummary> search(String text, DietaryTag tag) {
+    /** All recipes, optionally filtered by a search word, a dietary tag and/or a cuisine. */
+    public List<RecipeSummary> search(String text, DietaryTag tag, String cuisine) {
         String query = text == null ? "" : text.trim().toLowerCase(Locale.ROOT);
+        String wantedCuisine = cuisine == null ? "" : cuisine.trim();
         return recipes.findAll().stream()
                 .filter(r -> tag == null || r.getDietaryTags().contains(tag))
+                .filter(r -> wantedCuisine.isEmpty() || r.getCuisine().equalsIgnoreCase(wantedCuisine))
                 .filter(r -> query.isEmpty() || matches(r, query))
                 .sorted(Comparator.comparing(Recipe::getTitle))
                 .map(RecipeSummary::from)
                 .toList();
+    }
+
+    /** Every cuisine that has at least one recipe, A to Z (for the cuisine filter). */
+    public List<String> cuisines() {
+        return recipes.findAll().stream().map(Recipe::getCuisine).distinct().sorted().toList();
     }
 
     /** One recipe with its ingredient amounts scaled to {@code servings}. */

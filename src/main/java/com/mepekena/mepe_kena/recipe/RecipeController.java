@@ -14,7 +14,8 @@ import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Public recipe API (no sign-in needed).
- * GET /api/recipes?q=chicken&tag=VEGETARIAN  -> list
+ * GET /api/recipes?q=chicken&tag=VEGETARIAN&cuisine=Bangladeshi  -> list
+ * GET /api/recipes/cuisines                  -> ["Bangladeshi", "Indian", ...]
  * GET /api/recipes/beef-bhuna?servings=2     -> one recipe scaled to 2 servings
  */
 @RestController
@@ -29,8 +30,14 @@ class RecipeController {
 
     @GetMapping
     List<RecipeSummary> list(@RequestParam(required = false) String q,
-                             @RequestParam(required = false) DietaryTag tag) {
-        return recipes.search(q, tag);
+                             @RequestParam(required = false) DietaryTag tag,
+                             @RequestParam(required = false) String cuisine) {
+        return recipes.search(q, tag, cuisine);
+    }
+
+    @GetMapping("/cuisines")
+    List<String> cuisines() {
+        return recipes.cuisines();
     }
 
     @GetMapping("/{slug}")
