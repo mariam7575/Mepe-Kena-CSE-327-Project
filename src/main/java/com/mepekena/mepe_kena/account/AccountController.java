@@ -64,7 +64,7 @@ class AccountController {
     record RegistrationRequest(
             @NotBlank @Email @Size(max = 254) String email,
             @NotBlank @Size(max = 100) String displayName,
-            @NotNull @Size(min = 15, max = 72) String password
+            @NotNull @Size(min = 8, max = 72) String password
     ) {
     }
 }

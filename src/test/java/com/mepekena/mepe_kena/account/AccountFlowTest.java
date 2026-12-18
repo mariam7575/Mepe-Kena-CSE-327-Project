@@ -238,10 +238,15 @@ class AccountFlowTest {
     }
 
     private MockHttpSession signIn(String email) throws Exception {
-        String password = "cart and profile test password";
+        String password = "test1234";
         MvcResult csrfResponse = mvc.perform(get("/api/auth/csrf")).andReturn();
         CsrfToken token = csrfFrom(csrfResponse);
         MockHttpSession session = (MockHttpSession) csrfResponse.getRequest().getSession(false);
+        mvc.perform(json(post("/api/auth/register").session(session).header(token.getHeaderName(), token.getToken()),
+                        """
+                        {"email":"%s","displayName":"Test User","password":"test123"}
+                        """.formatted(email)))
+                .andExpect(status().isBadRequest());
         mvc.perform(json(post("/api/auth/register").session(session).header(token.getHeaderName(), token.getToken()),
                         """
                         {"email":"%s","displayName":"Test User","password":"%s"}

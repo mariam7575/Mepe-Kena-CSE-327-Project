@@ -105,12 +105,12 @@ function AccountForm({
             name="password"
             autoComplete={signingIn ? "current-password" : "new-password"}
             aria-describedby={signingIn ? undefined : "password-hint"}
-            minLength={signingIn ? undefined : 15}
+            minLength={signingIn ? undefined : 8}
             maxLength={signingIn ? undefined : 72}
             required
           />
         </label>
-        {!signingIn && <p id="password-hint" className="hint">Use at least 15 characters.</p>}
+        {!signingIn && <p id="password-hint" className="hint">Use at least 8 characters.</p>}
         {error && <p className="form-error" role="alert">{error}</p>}
         <button type="submit" disabled={submitting}>
           {signingIn ? (submitting ? "Signing in…" : "Sign in") : (submitting ? "Creating account…" : "Create account")}
