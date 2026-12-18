@@ -56,18 +56,12 @@ if (!$distributionUrl) {
   Write-Error "cannot read distributionUrl property in $scriptDir/.mvn/wrapper/maven-wrapper.properties"
 }
 
-switch -wildcard -casesensitive ( $($distributionUrl -replace '^.*/','') ) {
-  "maven-mvnd-*" {
-    $USE_MVND = $true
-    $distributionUrl = $distributionUrl -replace '-bin\.[^.]*$',"-windows-amd64.zip"
-    $MVN_CMD = "mvnd.cmd"
-    break
-  }
-  default {
-    $USE_MVND = $false
-    $MVN_CMD = $script -replace '^mvnw','mvn'
-    break
-  }
+$USE_MVND = ($distributionUrl -replace '^.*/','') -clike 'maven-mvnd-*'
+if ($USE_MVND) {
+  $distributionUrl = $distributionUrl -replace '-bin\.[^.]*$',"-windows-amd64.zip"
+  $MVN_CMD = "mvnd.cmd"
+} else {
+  $MVN_CMD = $script -replace '^mvnw','mvn'
 }
 
 # apply MVNW_REPOURL and calculate MAVEN_HOME

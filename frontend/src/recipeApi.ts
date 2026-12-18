@@ -78,14 +78,14 @@ export function formatAmount(quantity: number) {
   return String(Math.round(quantity * 10) / 10);
 }
 
+const pluralUnits = new Map([
+  ["clove", "cloves"],
+  ["pinch", "pinches"],
+  ["cup", "cups"],
+]);
+
 /** Unit as it should read after the amount; empty for whole pieces ("2 green chilli"). */
 export function formatUnit(unit: string, quantity: number) {
-  const many = quantity > 1;
-  switch (unit) {
-    case "piece": return "";
-    case "clove": return many ? "cloves" : "clove";
-    case "pinch": return many ? "pinches" : "pinch";
-    case "cup": return many ? "cups" : "cup";
-    default: return unit;
-  }
+  if (unit === "piece") return "";
+  return quantity > 1 ? pluralUnits.get(unit) ?? unit : unit;
 }

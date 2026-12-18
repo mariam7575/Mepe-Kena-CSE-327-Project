@@ -3,6 +3,7 @@ package com.mepekena.mepe_kena.recipe;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import com.mepekena.mepe_kena.ingredient.Ingredient;
@@ -20,9 +21,11 @@ import org.springframework.transaction.annotation.Transactional;
 public class ShoppingList {
 
     private static final BigDecimal ML_PER_TSP = new BigDecimal("5");
-    private static final BigDecimal TSP_PER_TBSP = new BigDecimal("3");
-    private static final BigDecimal TSP_PER_CUP = new BigDecimal("48");
-    private static final BigDecimal TSP_PER_PINCH = new BigDecimal("0.0625");
+    private static final Map<String, BigDecimal> TEASPOONS_PER_UNIT = Map.of(
+            "tsp", BigDecimal.ONE,
+            "tbsp", new BigDecimal("3"),
+            "cup", new BigDecimal("48"),
+            "pinch", new BigDecimal("0.0625"));
 
     private final RecipeRepository recipes;
     private final SubstitutionRepository substitutions;
@@ -53,17 +56,15 @@ public class ShoppingList {
 
     /** Converts e.g. "2 cloves garlic" to "10 g", or "1 tbsp oil" to "15 ml". Empty if it can't be converted. */
     static Optional<BigDecimal> toRetailAmount(Ingredient ingredient, BigDecimal amount, String unit) {
-        boolean sellsByVolume = "ml".equals(ingredient.getRetailUnit());
-        BigDecimal result = switch (unit) {
-            case "g", "ml" -> amount;
-            case "tsp" -> spoons(ingredient, amount, sellsByVolume);
-            case "tbsp" -> spoons(ingredient, amount.multiply(TSP_PER_TBSP), sellsByVolume);
-            case "cup" -> spoons(ingredient, amount.multiply(TSP_PER_CUP), sellsByVolume);
-            case "pinch" -> spoons(ingredient, amount.multiply(TSP_PER_PINCH), sellsByVolume);
-            case "piece", "clove" -> ingredient.getGramsPerPiece() == null ? null
-                    : amount.multiply(ingredient.getGramsPerPiece());
-            default -> null;
-        };
+        BigDecimal result = null;
+        BigDecimal teaspoons = TEASPOONS_PER_UNIT.get(unit);
+        if (teaspoons != null) {
+            result = spoons(ingredient, amount.multiply(teaspoons), "ml".equals(ingredient.getRetailUnit()));
+        } else if (unit.equals("g") || unit.equals("ml")) {
+            result = amount;
+        } else if ((unit.equals("piece") || unit.equals("clove")) && ingredient.getGramsPerPiece() != null) {
+            result = amount.multiply(ingredient.getGramsPerPiece());
+        }
         return Optional.ofNullable(result)
                 .filter(r -> r.signum() > 0)
                 .map(r -> r.setScale(3, RoundingMode.UP));

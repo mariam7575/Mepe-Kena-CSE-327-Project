@@ -26,14 +26,14 @@ class DeliveryService {
         final String label;
         Stage(String label) { this.label = label; }
 
+        private static final Map<Stage, Set<Stage>> TRANSITIONS = Map.of(
+                PLACED, Set.of(CONFIRMED, CANCELLED),
+                CONFIRMED, Set.of(PACKING, CANCELLED),
+                PACKING, Set.of(OUT_FOR_DELIVERY, CANCELLED),
+                OUT_FOR_DELIVERY, Set.of(DELIVERED, OUT_FOR_DELIVERY));
+
         boolean allows(Stage next) {
-            return switch (this) {
-                case PLACED -> next == CONFIRMED || next == CANCELLED;
-                case CONFIRMED -> next == PACKING || next == CANCELLED;
-                case PACKING -> next == OUT_FOR_DELIVERY || next == CANCELLED;
-                case OUT_FOR_DELIVERY -> next == DELIVERED || next == OUT_FOR_DELIVERY;
-                default -> false;
-            };
+            return next != null && TRANSITIONS.getOrDefault(this, Set.of()).contains(next);
         }
     }
 
