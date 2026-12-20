@@ -3,6 +3,7 @@ package com.mepekena.mepe_kena.recipe;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import com.mepekena.mepe_kena.ingredient.Ingredient;
@@ -23,6 +24,19 @@ public class ShoppingList {
     private static final BigDecimal TSP_PER_TBSP = new BigDecimal("3");
     private static final BigDecimal TSP_PER_CUP = new BigDecimal("48");
     private static final BigDecimal TSP_PER_PINCH = new BigDecimal("0.0625");
+
+    /** One conversion rule per recipe unit. To support a new unit, add a line here. */
+    private static final Map<String, UnitConverter> CONVERTERS = Map.of(
+            "g", (ingredient, amount) -> amount,
+            "ml", (ingredient, amount) -> amount,
+            "tsp", (ingredient, amount) -> spoons(ingredient, amount),
+            "tbsp", (ingredient, amount) -> spoons(ingredient, amount.multiply(TSP_PER_TBSP)),
+            "cup", (ingredient, amount) -> spoons(ingredient, amount.multiply(TSP_PER_CUP)),
+            "pinch", (ingredient, amount) -> spoons(ingredient, amount.multiply(TSP_PER_PINCH)),
+            "piece", (ingredient, amount) -> pieces(ingredient, amount),
+            "clove", (ingredient, amount) -> pieces(ingredient, amount));
+
+    private static final UnitConverter UNKNOWN_UNIT = (ingredient, amount) -> null;
 
     private final RecipeRepository recipes;
     private final SubstitutionRepository substitutions;
@@ -53,27 +67,21 @@ public class ShoppingList {
 
     /** Converts e.g. "2 cloves garlic" to "10 g", or "1 tbsp oil" to "15 ml". Empty if it can't be converted. */
     static Optional<BigDecimal> toRetailAmount(Ingredient ingredient, BigDecimal amount, String unit) {
-        boolean sellsByVolume = "ml".equals(ingredient.getRetailUnit());
-        BigDecimal result = switch (unit) {
-            case "g", "ml" -> amount;
-            case "tsp" -> spoons(ingredient, amount, sellsByVolume);
-            case "tbsp" -> spoons(ingredient, amount.multiply(TSP_PER_TBSP), sellsByVolume);
-            case "cup" -> spoons(ingredient, amount.multiply(TSP_PER_CUP), sellsByVolume);
-            case "pinch" -> spoons(ingredient, amount.multiply(TSP_PER_PINCH), sellsByVolume);
-            case "piece", "clove" -> ingredient.getGramsPerPiece() == null ? null
-                    : amount.multiply(ingredient.getGramsPerPiece());
-            default -> null;
-        };
+        BigDecimal result = CONVERTERS.getOrDefault(unit, UNKNOWN_UNIT).convert(ingredient, amount);
         return Optional.ofNullable(result)
                 .filter(r -> r.signum() > 0)
                 .map(r -> r.setScale(3, RoundingMode.UP));
     }
 
-    private static BigDecimal spoons(Ingredient ingredient, BigDecimal teaspoons, boolean sellsByVolume) {
-        if (sellsByVolume) {
+    private static BigDecimal spoons(Ingredient ingredient, BigDecimal teaspoons) {
+        if ("ml".equals(ingredient.getRetailUnit())) {
             return teaspoons.multiply(ML_PER_TSP);
         }
         return ingredient.getGramsPerTsp() == null ? null : teaspoons.multiply(ingredient.getGramsPerTsp());
+    }
+
+    private static BigDecimal pieces(Ingredient ingredient, BigDecimal count) {
+        return ingredient.getGramsPerPiece() == null ? null : count.multiply(ingredient.getGramsPerPiece());
     }
 
     public record Basket(String recipeTitle, int servings, List<Need> needs) {
