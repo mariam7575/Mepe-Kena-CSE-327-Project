@@ -18,11 +18,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
-/**
- * Single entry point for the signed-in shopper. Resolve pantry and serving
- * needs, quote through store adapters and purchase strategies, then save
- * only after every ingredient has a matching product.
- */
 @Service
 class CartFacade {
     private final AccountService accounts;
@@ -52,7 +47,7 @@ class CartFacade {
         return build(userId, recipe, stores);
     }
 
-    /** Same as above, but shops from the given stores (e.g. partner stores plus our own stock). */
+
     @Transactional
     CartSnapshot build(long userId, CartRecipe recipe, List<StoreGateway> sources) {
         accounts.lockUser(userId);
